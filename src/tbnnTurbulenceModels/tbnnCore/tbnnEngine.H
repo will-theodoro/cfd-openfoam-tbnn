@@ -29,6 +29,9 @@ struct CellPrediction
     Mat3 bLinear;
     Mat3 bNonlinear;
     double g1;
+    double nutEff;
+    double sigmaEpi;
+    double sigmaAlea;
 };
 
 struct BatchStats
@@ -90,7 +93,8 @@ public:
         const std::vector<Vec3>* gradP,
         const std::vector<Vec3>* gradK,
         bool enforceRealizability,
-        std::vector<CellPrediction>& out
+        std::vector<CellPrediction>& out,
+        const std::vector<Vec3>* uMean = nullptr
     ) const;
 
     //- Closed-form Smith (1961) sorted eigenvalues (l1 >= l2 >= l3)
