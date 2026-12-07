@@ -24,8 +24,8 @@ This repository is part of a decoupled 3-repository CFD + SciML ecosystem:
   - **Optional Rust C-ABI backend (`-DUSE_RUST_KERNELS`)** linking `libcfd_kernels_rs.a` + `cfd_kernels.h` from `cfd-kernels-rs`.
   - **Optional LibTorch backend (`-DUSE_LIBTORCH`)** loading TorchScript `tbnn_openfoam.pt`.
 - **`src/tbnnTurbulenceModels/tbnnNonlinearKE/`** — Coupled OpenFOAM-11 `RASModel` inheriting from `nonlinearEddyViscosity<incompressible::RASModel>` implementing the Wu, Xiao & Paterson (2018) stabilized implicit/explicit decomposition:
-  - Implicit linear eddy viscosity: $\nu_t^{\text{eff}} = \left[(1-\alpha)C_\mu + \alpha\,\operatorname{clamp}(-g^{(1)}, C_{\mu,\min}, C_{\mu,\max})\right]\frac{k^2}{\varepsilon}$
-  - Explicit nonlinear stress: $\tau^{\text{nl}}_{ij} = \alpha\,2k\,b^{\perp}_{ij}$ injected via `nonlinearStress_` with consistent turbulence production $G = (\nu_t\,\text{twoSymm}(\nabla U) - \tau^{\text{nl}}) : \nabla U$.
+  - Implicit linear eddy viscosity: $`\nu_t^{\mathrm{eff}} = \left[(1-\alpha)C_\mu + \alpha\,\mathrm{clamp}(-g^{(1)}, C_{\mu,\min}, C_{\mu,\max})\right]\frac{k^2}{\varepsilon}`$
+  - Explicit nonlinear stress: $`\tau^{\mathrm{nl}}_{ij} = \alpha\,2k\,b^{\perp}_{ij}`$ injected via `nonlinearStress_` with consistent turbulence production $`G = (\nu_t\,\mathrm{twoSymm}(\nabla U) - \tau^{\mathrm{nl}}) : \nabla U`$.
 - **`applications/solvers/tbnnFoam/`** — *A priori* OpenFOAM-11 post-processing utility reading `U`, `k`, `epsilon` (or `omega`), and optional `p`, then writing `bTBNN`, `RTBNN`, and `nutTBNN`.
 - **`cases/squareDuct_Re2000/`** — Complete, runnable 3D square-duct case ($Re_b = 2000$) using `blockMesh`, `foamRun -solver incompressibleFluid` with `tbnnNonlinearKE`, and `tbnnFoam -latestTime`.
 
