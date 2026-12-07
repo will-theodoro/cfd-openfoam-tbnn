@@ -48,6 +48,7 @@ protected:
         volScalarField k_;
         volScalarField epsilon_;
         volSymmTensorField bTBNN_;
+        volScalarField sigmaTBNN_;
 
     // Protected Member Functions
 
