@@ -10,12 +10,19 @@
     - nutTBNN (volScalarField):     effective eddy viscosity clamp(-g1)*k^2/eps
 \*---------------------------------------------------------------------------*/
 
-#include "fvCFD.H"
+#include "argList.H"
+#include "Time.H"
+#include "fvMesh.H"
+#include "volFields.H"
+#include "fvcGrad.H"
+#include "IOdictionary.H"
 #include "timeSelector.H"
 #include "tbnnEngine.H"
 
 #include <algorithm>
 #include <vector>
+
+using namespace Foam;
 
 int main(int argc, char *argv[])
 {
@@ -91,7 +98,7 @@ int main(int argc, char *argv[])
             mesh
         );
 
-        typeIOobject<volScalarField> epsIO
+        IOobject epsIO
         (
             "epsilon",
             runTime.name(),
@@ -163,7 +170,7 @@ int main(int argc, char *argv[])
             }
             gradKPtr = &gradKVec;
 
-            typeIOobject<volScalarField> pIO
+            IOobject pIO
             (
                 "p",
                 runTime.name(),
@@ -214,7 +221,7 @@ int main(int argc, char *argv[])
         (
             IOobject("nutTBNN", runTime.name(), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
             mesh,
-            dimensionedScalar("nutTBNN", dimViscosity, 0.0)
+            dimensionedScalar("nutTBNN", sqr(dimLength)/dimTime, 0.0)
         );
 
         for (label i = 0; i < nCells; ++i)
