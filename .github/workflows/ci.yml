@@ -24,8 +24,10 @@ jobs:
       - name: Compile libtbnnTurbulenceModels.so and tbnnFoam (wmake)
         shell: bash
         run: |
-          set -eo pipefail
+          set +e
           source /opt/openfoam11/etc/bashrc
+          set -eo pipefail
+          which wmake foamRun
           chmod +x Allwmake Allwclean cases/squareDuct_Re2000/Allrun cases/squareDuct_Re2000/Allclean
           ./Allwmake
           ls -lh "$FOAM_USER_LIBBIN/libtbnnTurbulenceModels.so" "$FOAM_USER_APPBIN/tbnnFoam"
@@ -33,8 +35,9 @@ jobs:
       - name: Run 3D square duct Re=2000 coupled TBNN case + tbnnFoam
         shell: bash
         run: |
-          set -eo pipefail
+          set +e
           source /opt/openfoam11/etc/bashrc
+          set -eo pipefail
           cd cases/squareDuct_Re2000
           ./Allrun || {
             echo "=== log.blockMesh ==="; tail -n 40 log.blockMesh 2>/dev/null || true
