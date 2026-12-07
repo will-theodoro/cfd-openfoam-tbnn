@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "${0%/*}" || exit 1
+
+echo "[squareDuct_Re2000] Generating mesh with blockMesh ..."
+blockMesh > log.blockMesh 2>&1
+
+echo "[squareDuct_Re2000] Checking mesh quality ..."
+checkMesh > log.checkMesh 2>&1
+
+echo "[squareDuct_Re2000] Running coupled TBNN RAS solver (foamRun -solver incompressibleFluid) ..."
+foamRun -solver incompressibleFluid > log.foamRun 2>&1
+
+echo "[squareDuct_Re2000] Running a priori TBNN post-processing (tbnnFoam -latestTime) ..."
+tbnnFoam -latestTime > log.tbnnFoam 2>&1
+
+echo "[squareDuct_Re2000] Done. Logs: log.blockMesh, log.checkMesh, log.foamRun, log.tbnnFoam"

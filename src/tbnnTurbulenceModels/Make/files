@@ -1,0 +1,4 @@
+tbnnCore/tbnnEngine.C
+tbnnNonlinearKE/tbnnNonlinearKE.C
+
+LIB = $(FOAM_USER_LIBBIN)/libtbnnTurbulenceModels

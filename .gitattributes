@@ -1,0 +1,6 @@
+* text=auto eol=lf
+Allwmake text eol=lf
+Allwclean text eol=lf
+Allrun text eol=lf
+*.sh text eol=lf
+Dockerfile text eol=lf
