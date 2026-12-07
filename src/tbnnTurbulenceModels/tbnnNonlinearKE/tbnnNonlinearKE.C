@@ -130,11 +130,15 @@ void tbnnNonlinearKE::correctNonlinearStress(const volTensorField& gradU)
         const double ki = kVec[static_cast<std::size_t>(i)];
         const double ei = epsVec[static_cast<std::size_t>(i)];
 
-        // Wu, Xiao & Paterson (2018) implicit linear viscosity:
-        // nu_t^eff = clamp(-g^(1), cMuMin, cMuMax) * k^2 / epsilon
-        const double cMuTbnn = std::clamp(-pred.g1, cMin, cMax);
-        const double cMuEff = (1.0 - alpha)*cMuBase + alpha*cMuTbnn;
-        nut_[i] = cMuEff*ki*ki/ei;
+        // Scaling-consistent Wu, Xiao & Paterson (2018) implicit linear eddy viscosity:
+        //   ling2016: clamp(max(-g1, 0) * cap * k^2/eps, [cMin, cMax]*k^2/eps)
+        //   wu2018:   clamp(max(-g1, 0) * k/(||S||_F + eps/k), [cMin, cMax]*k^2/eps)
+        const double nuTBase = cMuBase*ki*ki/ei;
+        const double nuTTbnn = engine_.computeEffectiveNuT
+        (
+            pred.g1, gradUVec[static_cast<std::size_t>(i)], ki, ei, cMin, cMax
+        );
+        nut_[i] = (1.0 - alpha)*nuTBase + alpha*nuTTbnn;
 
         // Explicit nonlinear Reynolds-stress term: tau_nl = alpha * 2 * k * b_perp
         const double scaleNL = 2.0*ki*alpha;

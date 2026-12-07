@@ -63,8 +63,23 @@ public:
     //- Model metadata
     const std::string& modelName() const noexcept;
     const std::string& invariantSet() const noexcept;
+    const std::string& scaling() const noexcept;
     bool needsPressureAndKGradients() const noexcept;
     double cMu() const noexcept;
+
+    //- Compute scaling-consistent effective eddy viscosity nu_t^eff from g^(1):
+    //  ling2016: max(-g1, 0) * cap * k^2 / eps
+    //  wu2018:   max(-g1, 0) * k / (||S||_F + eps/k)
+    //  safely clamped to [cMuMin * k^2/eps, cMuMax * k^2/eps].
+    double computeEffectiveNuT
+    (
+        double g1,
+        const Mat3& gradU,
+        double k,
+        double epsilon,
+        double cMuMin,
+        double cMuMax
+    ) const noexcept;
 
     //- Batch inference over N cells (row-major 3x3 gradU in OpenFOAM layout)
     BatchStats predictBatch
