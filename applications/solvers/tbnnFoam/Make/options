@@ -1,0 +1,12 @@
+EXE_INC = \
+    -std=c++17 \
+    -I../../../src/tbnnTurbulenceModels/lnInclude \
+    -I../../../src/tbnnTurbulenceModels/tbnnCore \
+    -I$(LIB_SRC)/finiteVolume/lnInclude \
+    -I$(LIB_SRC)/meshTools/lnInclude
+
+EXE_LIBS = \
+    -L$(FOAM_USER_LIBBIN) \
+    -ltbnnTurbulenceModels \
+    -lfiniteVolume \
+    -lmeshTools

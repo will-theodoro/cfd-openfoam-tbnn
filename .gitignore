@@ -1,0 +1,22 @@
+# OpenFOAM wmake build outputs
+platforms/
+lnInclude/
+Make/linux*/
+*.o
+*.dep
+*.so
+*.a
+
+# Generated OpenFOAM case outputs
+cases/*/constant/polyMesh/
+cases/*/[1-9]*/
+cases/*/0.*/
+cases/*/processor*/
+cases/*/postProcessing/
+cases/*/log.*
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

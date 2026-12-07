@@ -1,0 +1,110 @@
+name: OpenFOAM-11 CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  openfoam11-build-and-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    container:
+      image: openfoam/openfoam11-paraview510:latest
+      options: --user root
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile libtbnnTurbulenceModels.so and tbnnFoam (wmake)
+        shell: bash
+        run: |
+          set +e
+          source /opt/openfoam11/etc/bashrc
+          set -eo pipefail
+          which wmake foamRun
+          chmod +x Allwmake Allwclean cases/squareDuct_Re2000/Allrun cases/squareDuct_Re2000/Allclean
+          ./Allwmake
+          ls -lh "$FOAM_USER_LIBBIN/libtbnnTurbulenceModels.so" "$FOAM_USER_APPBIN/tbnnFoam"
+
+      - name: Run 3D square duct Re=2000 coupled TBNN case + tbnnFoam
+        shell: bash
+        run: |
+          set +e
+          source /opt/openfoam11/etc/bashrc
+          set -eo pipefail
+          cd cases/squareDuct_Re2000
+          ./Allrun || {
+            echo "=== log.blockMesh ==="; tail -n 40 log.blockMesh 2>/dev/null || true
+            echo "=== log.foamRun ==="; tail -n 80 log.foamRun 2>/dev/null || true
+            echo "=== log.tbnnFoam ==="; tail -n 40 log.tbnnFoam 2>/dev/null || true
+            exit 1
+          }
+          echo "=== log.foamRun (summary) ==="
+          grep -E "(tbnnNonlinearKE|Time =|ExecutionTime|End)" log.foamRun | tail -n 30
+          echo "=== log.tbnnFoam ==="
+          cat log.tbnnFoam
+
+      - name: Verify physical outputs (realizability, tracelessness, secondary flow)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import math
+          import pathlib
+          import re
+
+          case = pathlib.Path("cases/squareDuct_Re2000")
+          time_dirs = sorted(
+              [p for p in case.iterdir() if p.is_dir() and re.fullmatch(r"\d+(\.\d+)?", p.name) and float(p.name) > 0],
+              key=lambda p: float(p.name),
+          )
+          assert time_dirs, "No output time directory produced by foamRun"
+          latest = time_dirs[-1]
+          print(f"Inspecting latest time directory: {latest}")
+
+          for fname in ("U", "k", "epsilon", "nut", "bTBNN", "RTBNN", "nutTBNN"):
+              fpath = latest / fname
+              assert fpath.exists(), f"Missing output field: {fpath}"
+              txt = fpath.read_text()
+              assert "nan" not in txt.lower() and "inf" not in txt.lower(), f"NaN/Inf detected in {fpath}"
+
+          # Parse bTBNN symmTensor entries and check tracelessness & diagonal realizability bounds
+          b_txt = (latest / "bTBNN").read_text()
+          m = re.search(r"nonuniform\s+List<symmTensor>\s+(\d+)\s*\((.*?)\)\s*;", b_txt, re.S)
+          assert m, "Could not parse nonuniform List<symmTensor> in bTBNN"
+          n_cells = int(m.group(1))
+          rows = re.findall(r"\(([^)]+)\)", m.group(2))
+          assert len(rows) == n_cells, f"Expected {n_cells} bTBNN entries, got {len(rows)}"
+          max_trace = 0.0
+          min_diag = 1e9
+          max_diag = -1e9
+          for row in rows:
+              xx, xy, xz, yy, yz, zz = [float(v) for v in row.split()]
+              max_trace = max(max_trace, abs(xx + yy + zz))
+              min_diag = min(min_diag, xx, yy, zz)
+              max_diag = max(max_diag, xx, yy, zz)
+          assert max_trace < 1e-4, f"bTBNN trace violation: {max_trace}"
+          assert min_diag >= -1.0 / 3.0 - 1e-4 and max_diag <= 2.0 / 3.0 + 1e-4, (
+              f"bTBNN diagonal realizability violation: [{min_diag}, {max_diag}]"
+          )
+
+          # Parse U vector entries and verify non-zero secondary cross-stream velocity (Uy, Uz)
+          u_txt = (latest / "U").read_text()
+          mu = re.search(r"nonuniform\s+List<vector>\s+(\d+)\s*\((.*?)\)\s*;", u_txt, re.S)
+          assert mu, "Could not parse nonuniform List<vector> in U"
+          u_rows = re.findall(r"\(([^)]+)\)", mu.group(2))
+          max_sec = max(
+              math.hypot(float(r.split()[1]), float(r.split()[2]))
+              for r in u_rows
+          )
+          print(
+              f"Verified {n_cells} cells: max|tr(b)|={max_trace:.2e}, "
+              f"diag_range=[{min_diag:.4f}, {max_diag:.4f}], max|U_yz|={max_sec:.5f} m/s"
+          )
+          assert max_sec > 1e-4, f"Expected non-zero secondary flow, got max|U_yz|={max_sec}"
+          PY
