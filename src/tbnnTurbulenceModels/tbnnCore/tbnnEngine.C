@@ -765,11 +765,52 @@ TbnnEngine& TbnnEngine::operator=(TbnnEngine&&) noexcept = default;
 bool TbnnEngine::loaded() const noexcept { return impl_->isLoaded; }
 const std::string& TbnnEngine::modelName() const noexcept { return impl_->modelName; }
 const std::string& TbnnEngine::invariantSet() const noexcept { return impl_->invariantSet; }
+const std::string& TbnnEngine::scaling() const noexcept { return impl_->scaling; }
 bool TbnnEngine::needsPressureAndKGradients() const noexcept
 {
     return impl_->invariantSet == "wu47";
 }
 double TbnnEngine::cMu() const noexcept { return impl_->cMu; }
+
+double TbnnEngine::computeEffectiveNuT
+(
+    double g1,
+    const Mat3& gradU,
+    double k,
+    double epsilon,
+    double cMuMin,
+    double cMuMax
+) const noexcept
+{
+    const double ki = std::max(k, kEps);
+    const double ei = std::max(epsilon, kEps);
+    const double baseNuT = ki*ki/ei;
+    const double posNegG1 = std::max(-g1, 0.0);
+
+    // Traceless symmetric strain-rate tensor S (invariant under transpose)
+    const Mat3 s = deviatoric(symmPart(gradU));
+    const double sNorm = frobNorm(s);
+
+    double rawNuT = 0.0;
+    if (impl_->scaling == "wu2018")
+    {
+        // b_lin = g1 * S / (||S||_F + eps/k) = -(nu_t^eff / k) * S
+        rawNuT = posNegG1*ki/std::max(sNorm + ei/ki, kEps);
+    }
+    else
+    {
+        // ling2016: b_lin = g1 * cap * (k/eps) * S = -(nu_t^eff / k) * S
+        double cap = 1.0;
+        if (impl_->hasMaxNorm && impl_->maxNorm > 0.0)
+        {
+            const double sHatNorm = std::max((ki/ei)*sNorm, kEps);
+            cap = std::min(1.0, impl_->maxNorm/sHatNorm);
+        }
+        rawNuT = posNegG1*cap*baseNuT;
+    }
+
+    return std::clamp(rawNuT, cMuMin*baseNuT, cMuMax*baseNuT);
+}
 
 std::string TbnnEngine::backendName() const
 {
