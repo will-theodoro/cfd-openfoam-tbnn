@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "${0%/*}" || exit 1
+
+wclean libso src/tbnnTurbulenceModels
+wclean applications/solvers/tbnnFoam

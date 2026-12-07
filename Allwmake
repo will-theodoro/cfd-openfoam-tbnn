@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "${0%/*}" || exit 1
+
+echo "[cfd-openfoam-tbnn] Building libtbnnTurbulenceModels.so ..."
+wmake libso src/tbnnTurbulenceModels
+
+echo "[cfd-openfoam-tbnn] Building tbnnFoam ..."
+wmake applications/solvers/tbnnFoam
+
+echo "[cfd-openfoam-tbnn] Build completed successfully."
