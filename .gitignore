@@ -1,4 +1,5 @@
-# OpenFOAM wmake build outputs
+# OpenFOAM wmake build outputs & optional downloaded deps
+.deps/
 platforms/
 lnInclude/
 Make/linux*/
