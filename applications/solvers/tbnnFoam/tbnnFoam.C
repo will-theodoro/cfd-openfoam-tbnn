@@ -252,8 +252,15 @@ int main(int argc, char *argv[])
                 twoK*(bt[8] + 1.0/3.0)
             );
 
-            const double cMuEff = std::clamp(-pred.g1, double(cMuMin), double(cMuMax));
-            nutTBNN[i] = cMuEff*ki*ki/ei;
+            nutTBNN[i] = engine.computeEffectiveNuT
+            (
+                pred.g1,
+                gradUVec[static_cast<std::size_t>(i)],
+                ki,
+                ei,
+                double(cMuMin),
+                double(cMuMax)
+            );
         }
 
         bTBNN.correctBoundaryConditions();
