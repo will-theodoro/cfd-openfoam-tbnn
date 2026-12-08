@@ -20,6 +20,7 @@
 #include "tbnnEngine.H"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 using namespace Foam;
@@ -191,6 +192,12 @@ int main(int argc, char *argv[])
             }
         }
 
+        std::vector<tbnn::Vec3> uMeanVec(static_cast<std::size_t>(nCells));
+        for (label i = 0; i < nCells; ++i)
+        {
+            uMeanVec[static_cast<std::size_t>(i)] = {U[i].x(), U[i].y(), U[i].z()};
+        }
+
         std::vector<tbnn::CellPrediction> preds;
         const tbnn::BatchStats stats = engine.predictBatch
         (
@@ -200,7 +207,8 @@ int main(int argc, char *argv[])
             gradPPtr,
             gradKPtr,
             bool(enforceRealizability),
-            preds
+            preds,
+            &uMeanVec
         );
 
         volSymmTensorField bTBNN
@@ -222,6 +230,13 @@ int main(int argc, char *argv[])
             IOobject("nutTBNN", runTime.name(), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
             mesh,
             dimensionedScalar("nutTBNN", sqr(dimLength)/dimTime, 0.0)
+        );
+
+        volScalarField sigmaTBNN
+        (
+            IOobject("sigmaTBNN", runTime.name(), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
+            mesh,
+            dimensionedScalar("sigmaTBNN", dimless, 0.0)
         );
 
         for (label i = 0; i < nCells; ++i)
@@ -261,15 +276,18 @@ int main(int argc, char *argv[])
                 double(cMuMin),
                 double(cMuMax)
             );
+            sigmaTBNN[i] = std::hypot(pred.sigmaEpi, pred.sigmaAlea);
         }
 
         bTBNN.correctBoundaryConditions();
         RTBNN.correctBoundaryConditions();
         nutTBNN.correctBoundaryConditions();
+        sigmaTBNN.correctBoundaryConditions();
 
         bTBNN.write();
         RTBNN.write();
         nutTBNN.write();
+        sigmaTBNN.write();
 
         Info<< "tbnnFoam: cells=" << stats.nCells
             << " projected=" << stats.nProjected

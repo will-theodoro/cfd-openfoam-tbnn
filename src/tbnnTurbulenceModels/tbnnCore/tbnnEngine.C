@@ -1017,7 +1017,8 @@ BatchStats TbnnEngine::predictBatch
     const std::vector<Vec3>* gradP,
     const std::vector<Vec3>* gradK,
     bool enforceRealizability,
-    std::vector<CellPrediction>& out
+    std::vector<CellPrediction>& out,
+    const std::vector<Vec3>* uMean
 ) const
 {
     if (!impl_->isLoaded)
@@ -1078,9 +1079,10 @@ BatchStats TbnnEngine::predictBatch
     {
         for (int c = 0; c < 9; ++c) guFlat[9 * i + c] = gradU[i][c];
     }
-    std::vector<double> gpFlat, gkFlat;
+    std::vector<double> gpFlat, gkFlat, umFlat;
     const double* gpPtr = nullptr;
     const double* gkPtr = nullptr;
+    const double* umPtr = nullptr;
     if (gradP)
     {
         gpFlat.resize(n * 3);
@@ -1095,13 +1097,21 @@ BatchStats TbnnEngine::predictBatch
             for (int c = 0; c < 3; ++c) gkFlat[3 * i + c] = (*gradK)[i][c];
         gkPtr = gkFlat.data();
     }
-    std::vector<double> bt(n * 9), bl(n * 9), bn(n * 9), g1(n);
-    const int rc = cfd_tbnn_predict_batch(
+    if (uMean)
+    {
+        umFlat.resize(n * 3);
+        for (std::size_t i = 0; i < n; ++i)
+            for (int c = 0; c < 3; ++c) umFlat[3 * i + c] = (*uMean)[i][c];
+        umPtr = umFlat.data();
+    }
+    std::vector<double> bt(n * 9), bl(n * 9), bn(n * 9), g1(n), nut(n), sepi(n), salea(n);
+    const int rc = cfd_tbnn_predict_batch_v2(
         impl_->rustHandle, n, guFlat.data(), k.data(), epsilon.data(),
-        gpPtr, gkPtr, enforceRealizability,
-        bt.data(), bl.data(), bn.data(), g1.data()
+        gpPtr, gkPtr, umPtr, enforceRealizability,
+        bt.data(), bl.data(), bn.data(), g1.data(),
+        nut.data(), sepi.data(), salea.data()
     );
-    if (rc != 0) throw std::runtime_error("cfd_tbnn_predict_batch failed");
+    if (rc != 0) throw std::runtime_error("cfd_tbnn_predict_batch_v2 failed");
     for (std::size_t i = 0; i < n; ++i)
     {
         for (int c = 0; c < 9; ++c)
@@ -1111,6 +1121,9 @@ BatchStats TbnnEngine::predictBatch
             out[i].bNonlinear[c] = bn[9 * i + c];
         }
         out[i].g1 = g1[i];
+        out[i].nutEff = nut[i];
+        out[i].sigmaEpi = sepi[i];
+        out[i].sigmaAlea = salea[i];
         const Vec3 e = symmetricEigenvalues3x3(out[i].bTotal);
         stats.minEig = std::min(stats.minEig, e[2]);
         stats.maxEig = std::max(stats.maxEig, e[0]);
@@ -1158,8 +1171,18 @@ BatchStats TbnnEngine::predictBatch
             const Vec3 gk = gradK ? (*gradK)[i] : Vec3{0.0, 0.0, 0.0};
             const double gpNorm = std::sqrt(gp[0]*gp[0] + gp[1]*gp[1] + gp[2]*gp[2]);
             const double gkNorm = std::sqrt(gk[0]*gk[0] + gk[1]*gk[1] + gk[2]*gk[2]);
-            const double pScale = gpNorm + (ei / std::sqrt(ki)) + kEps;
-            const double kScale = gkNorm + (ei / std::sqrt(ki)) + kEps;
+            const double turbAccel = ei / std::sqrt(ki);
+            double pScaleTerm = turbAccel;
+            if (uMean)
+            {
+                const Vec3& u = (*uMean)[i];
+                const double c0 = g[0]*u[0] + g[1]*u[1] + g[2]*u[2];
+                const double c1 = g[3]*u[0] + g[4]*u[1] + g[5]*u[2];
+                const double c2 = g[6]*u[0] + g[7]*u[1] + g[8]*u[2];
+                pScaleTerm = std::max(std::sqrt(c0*c0 + c1*c1 + c2*c2), 1e-6 * turbAccel);
+            }
+            const double pScale = gpNorm + pScaleTerm + kEps;
+            const double kScale = gkNorm + turbAccel + kEps;
             const Mat3 ap = antisymmFromVec({gp[0] / pScale, gp[1] / pScale, gp[2] / pScale});
             const Mat3 ak = antisymmFromVec({gk[0] / kScale, gk[1] / kScale, gk[2] / kScale});
             const auto inv47 = wu47Invariants(sh, rh, ap, ak);
@@ -1220,7 +1243,8 @@ BatchStats TbnnEngine::predictBatch
         }
 
         const Mat3 bNonlin = sub(bTot, bLin);
-        out[i] = {bTot, bLin, bNonlin, gCoeff[0]};
+        const double nutVal = computeEffectiveNuT(gCoeff[0], gradU[i], ki, ei, 0.0, 1e6);
+        out[i] = {bTot, bLin, bNonlin, gCoeff[0], nutVal, 0.0, 0.0};
 
         const Vec3 e = symmetricEigenvalues3x3(bTot);
         stats.minEig = std::min(stats.minEig, e[2]);

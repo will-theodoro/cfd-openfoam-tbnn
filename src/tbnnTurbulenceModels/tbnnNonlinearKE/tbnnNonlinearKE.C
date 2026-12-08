@@ -7,6 +7,7 @@
 #include "makeMomentumTransportModel.H"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 makeMomentumTransportModelTypes
@@ -107,6 +108,12 @@ void tbnnNonlinearKE::correctNonlinearStress(const volTensorField& gradU)
         }
     }
 
+    std::vector<tbnn::Vec3> uMeanVec(static_cast<std::size_t>(nCells));
+    for (label i = 0; i < nCells; ++i)
+    {
+        uMeanVec[static_cast<std::size_t>(i)] = {U_[i].x(), U_[i].y(), U_[i].z()};
+    }
+
     std::vector<tbnn::CellPrediction> preds;
     engine_.predictBatch
     (
@@ -116,7 +123,8 @@ void tbnnNonlinearKE::correctNonlinearStress(const volTensorField& gradU)
         gradPPtr,
         gradKPtr,
         bool(enforceRealizability_),
-        preds
+        preds,
+        &uMeanVec
     );
 
     const double alpha = std::clamp(double(tbnnBlend_.value()), 0.0, 1.0);
@@ -163,11 +171,13 @@ void tbnnNonlinearKE::correctNonlinearStress(const volTensorField& gradU)
             0.5*(bt[5] + bt[7]),
             bt[8]
         );
+        sigmaTBNN_[i] = std::hypot(pred.sigmaEpi, pred.sigmaAlea);
     }
 
     nut_.correctBoundaryConditions();
     nonlinearStress_.correctBoundaryConditions();
     bTBNN_.correctBoundaryConditions();
+    sigmaTBNN_.correctBoundaryConditions();
 }
 
 
@@ -281,6 +291,20 @@ tbnnNonlinearKE::tbnnNonlinearKE
         ),
         mesh_,
         dimensionedSymmTensor("bTBNN", dimless, Zero)
+    ),
+
+    sigmaTBNN_
+    (
+        IOobject
+        (
+            this->groupName("sigmaTBNN"),
+            runTime_.name(),
+            mesh_,
+            IOobject::NO_READ,
+            IOobject::AUTO_WRITE
+        ),
+        mesh_,
+        dimensionedScalar("sigmaTBNN", dimless, 0.0)
     )
 {
     bound(k_, kMin_);
