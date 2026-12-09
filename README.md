@@ -36,9 +36,17 @@ This repository is part of a decoupled 3-repository CFD + SciML ecosystem:
 ### Option A: Inside OpenFOAM-11 Docker Container (Linux / Windows / macOS)
 
 ```bash
+# Default zero-dependency C++17 backend (no Rust or LibTorch required):
 docker build -t cfd-openfoam-tbnn:of11 .
+
+# Optional: enable prebuilt Rust C-ABI backend from cfd-kernels-rs GitHub Releases:
+docker build \
+  --build-arg USE_RUST_KERNELS=1 \
+  --build-arg CFD_KERNELS_RS_VERSION=v0.1.0 \
+  -t cfd-openfoam-tbnn:of11-rust .
+
 docker run --rm -it cfd-openfoam-tbnn:of11 \
-  /bin/bash -lc "source /opt/openfoam11/etc/bashrc && cd cases/squareDuct_Re2000 && ./Allrun && cat log.tbnnFoam"
+  /bin/bash -lc "set +e; source /opt/openfoam11/etc/bashrc; set -eo pipefail; cd cases/squareDuct_Re2000 && ./Allrun && cat log.tbnnFoam"
 ```
 
 ### Option B: Native OpenFOAM-11 Installation (`wmake`)
@@ -51,20 +59,18 @@ cd cases/squareDuct_Re2000
 ./Allrun
 ```
 
-### Optional Backends
+### Opt-In Inference Backends (Developer-Parameterized)
 
-- **Link `cfd-kernels-rs` C-ABI static library:**
-  ```bash
-  TBNN_EXTRA_INC="-DUSE_RUST_KERNELS -I/path/to/cfd-kernels-rs/include" \
-  TBNN_EXTRA_LIBS="/path/to/cfd-kernels-rs/target/release/libcfd_kernels_rs.a -lpthread -ldl" \
-  ./Allwmake
-  ```
-- **Link LibTorch (TorchScript `.pt`):**
-  ```bash
-  TBNN_EXTRA_INC="-DUSE_LIBTORCH -I/path/to/libtorch/include -I/path/to/libtorch/include/torch/csrc/api/include" \
-  TBNN_EXTRA_LIBS="-L/path/to/libtorch/lib -ltorch -ltorch_cpu -lc10 -Wl,-rpath,/path/to/libtorch/lib" \
-  ./Allwmake
-  ```
+By default, `./Allwmake` builds the **zero-dependency C++17 JSON ABI backend** (`USE_RUST_KERNELS=0`, `USE_LIBTORCH=0`). Developers can opt in to alternative backends without editing any source files:
+
+| Backend | Activation Command | Requirements |
+| :--- | :--- | :--- |
+| **C++17 JSON ABI (Default)** | `./Allwmake` | OpenFOAM-11 only |
+| **Rust C-ABI (GitHub Release)** | `USE_RUST_KERNELS=1 CFD_KERNELS_RS_VERSION=v0.1.0 ./Allwmake` | `curl`, `tar` (no Rust toolchain needed!) |
+| **Rust C-ABI (Local checkout)** | `USE_RUST_KERNELS=1 CFD_KERNELS_RS_DIR=/path/to/cfd-kernels-rs ./Allwmake` | Local `cargo build --release` |
+| **LibTorch (TorchScript `.pt`)** | `USE_LIBTORCH=1 LIBTORCH_DIR=/path/to/libtorch ./Allwmake` | LibTorch C++ SDK |
+
+Optional SHA-256 verification for release tarballs: pass `CFD_KERNELS_RS_SHA256=<sha256>` alongside `USE_RUST_KERNELS=1`.
 
 ---
 

@@ -3,6 +3,74 @@ set -euo pipefail
 
 cd "${0%/*}" || exit 1
 
+# Optional developer-controlled backend flags (default: zero-dependency C++17 JSON ABI)
+USE_RUST_KERNELS="${USE_RUST_KERNELS:-0}"
+CFD_KERNELS_RS_VERSION="${CFD_KERNELS_RS_VERSION:-latest}"
+CFD_KERNELS_RS_DIR="${CFD_KERNELS_RS_DIR:-}"
+CFD_KERNELS_RS_SHA256="${CFD_KERNELS_RS_SHA256:-}"
+USE_LIBTORCH="${USE_LIBTORCH:-0}"
+LIBTORCH_DIR="${LIBTORCH_DIR:-}"
+
+EXTRA_INC="${TBNN_EXTRA_INC:-}"
+EXTRA_LIBS="${TBNN_EXTRA_LIBS:-}"
+
+if [[ "${USE_RUST_KERNELS}" == "1" ]]; then
+    if [[ -n "${CFD_KERNELS_RS_DIR}" ]]; then
+        RUST_ROOT="${CFD_KERNELS_RS_DIR}"
+        echo "[cfd-openfoam-tbnn] Rust C-ABI opt-in enabled (local dir: ${RUST_ROOT})"
+    else
+        CACHE_DIR="$PWD/.deps/cfd-kernels-rs/${CFD_KERNELS_RS_VERSION}"
+        mkdir -p "${CACHE_DIR}"
+        if [[ ! -f "${CACHE_DIR}/lib/libcfd_kernels_rs.a" || ! -f "${CACHE_DIR}/include/cfd_kernels.h" ]]; then
+            if [[ "${CFD_KERNELS_RS_VERSION}" == "latest" ]]; then
+                TAR_URL="https://github.com/will-theodoro/cfd-kernels-rs/releases/latest/download/cfd-kernels-rs-c-abi-linux-x86_64.tar.gz"
+            else
+                TAR_URL="https://github.com/will-theodoro/cfd-kernels-rs/releases/download/${CFD_KERNELS_RS_VERSION}/cfd-kernels-rs-c-abi-linux-x86_64.tar.gz"
+            fi
+            TAR_FILE="${CACHE_DIR}/cfd-kernels-rs-c-abi-linux-x86_64.tar.gz"
+            echo "[cfd-openfoam-tbnn] Fetching cfd-kernels-rs (${CFD_KERNELS_RS_VERSION}) from ${TAR_URL} ..."
+            curl -fSL "${TAR_URL}" -o "${TAR_FILE}"
+            if [[ -n "${CFD_KERNELS_RS_SHA256}" ]]; then
+                echo "${CFD_KERNELS_RS_SHA256}  ${TAR_FILE}" | sha256sum -c -
+            fi
+            tar -xzf "${TAR_FILE}" -C "${CACHE_DIR}"
+            rm -f "${TAR_FILE}"
+        fi
+        RUST_ROOT="${CACHE_DIR}"
+        echo "[cfd-openfoam-tbnn] Rust C-ABI opt-in enabled (cached release: ${RUST_ROOT})"
+    fi
+
+    RUST_INC="${RUST_ROOT}/include"
+    if [[ -f "${RUST_ROOT}/lib/libcfd_kernels_rs.a" ]]; then
+        RUST_LIB="${RUST_ROOT}/lib/libcfd_kernels_rs.a"
+    elif [[ -f "${RUST_ROOT}/target/release/libcfd_kernels_rs.a" ]]; then
+        RUST_LIB="${RUST_ROOT}/target/release/libcfd_kernels_rs.a"
+    else
+        echo "ERROR: libcfd_kernels_rs.a not found under ${RUST_ROOT}/{lib,target/release}" >&2
+        exit 1
+    fi
+
+    EXTRA_INC="${EXTRA_INC} -DUSE_RUST_KERNELS -I${RUST_INC}"
+    EXTRA_LIBS="${EXTRA_LIBS} ${RUST_LIB} -lpthread -ldl"
+fi
+
+if [[ "${USE_LIBTORCH}" == "1" ]]; then
+    if [[ -z "${LIBTORCH_DIR}" ]]; then
+        echo "ERROR: USE_LIBTORCH=1 requires LIBTORCH_DIR=/path/to/libtorch" >&2
+        exit 1
+    fi
+    echo "[cfd-openfoam-tbnn] LibTorch opt-in enabled (${LIBTORCH_DIR})"
+    EXTRA_INC="${EXTRA_INC} -DUSE_LIBTORCH -I${LIBTORCH_DIR}/include -I${LIBTORCH_DIR}/include/torch/csrc/api/include"
+    EXTRA_LIBS="${EXTRA_LIBS} -L${LIBTORCH_DIR}/lib -ltorch -ltorch_cpu -lc10 -Wl,-rpath,${LIBTORCH_DIR}/lib"
+fi
+
+export TBNN_EXTRA_INC="${EXTRA_INC}"
+export TBNN_EXTRA_LIBS="${EXTRA_LIBS}"
+
+if [[ "${USE_RUST_KERNELS}" != "1" && "${USE_LIBTORCH}" != "1" ]]; then
+    echo "[cfd-openfoam-tbnn] Using default zero-dependency C++17 JSON ABI backend."
+fi
+
 echo "[cfd-openfoam-tbnn] Building libtbnnTurbulenceModels.so ..."
 wmake libso src/tbnnTurbulenceModels
 

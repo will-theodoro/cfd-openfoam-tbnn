@@ -86,11 +86,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Clone sibling cfd-kernels-rs (ABI v1.1)
+      - name: Clone sibling cfd-kernels-rs (main)
         shell: bash
         run: |
-          git clone --depth 1 -b feature/abi-v1-1-uq-and-benchmarks https://github.com/will-theodoro/cfd-kernels-rs.git cfd-kernels-rs \
-            || git clone --depth 1 https://github.com/will-theodoro/cfd-kernels-rs.git cfd-kernels-rs
+          git clone --depth 1 https://github.com/will-theodoro/cfd-kernels-rs.git cfd-kernels-rs
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -126,19 +125,14 @@ jobs:
           name: rust-c-abi-linux
           path: rust-c-abi
 
-      - name: Compile OpenFOAM-11 with -DUSE_RUST_KERNELS linked to libcfd_kernels_rs.a
+      - name: Compile OpenFOAM-11 with opt-in USE_RUST_KERNELS=1
         shell: bash
         run: |
           set +e
           source /opt/openfoam11/etc/bashrc
           set -eo pipefail
           chmod +x Allwmake Allwclean cases/squareDuct_Re2000/Allrun cases/squareDuct_Re2000/Allclean
-          RUST_INC="$PWD/rust-c-abi/include"
-          RUST_LIB="$PWD/rust-c-abi/target/release/libcfd_kernels_rs.a"
-          ls -lh "$RUST_INC/cfd_kernels.h" "$RUST_LIB"
-          TBNN_EXTRA_INC="-DUSE_RUST_KERNELS -I$RUST_INC" \
-          TBNN_EXTRA_LIBS="$RUST_LIB -lpthread -ldl" \
-          ./Allwmake
+          USE_RUST_KERNELS=1 CFD_KERNELS_RS_DIR="$PWD/rust-c-abi" ./Allwmake
 
       - name: Run 3D square duct with live Rust C-ABI backend and verify outputs
         shell: bash
