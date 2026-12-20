@@ -1,0 +1,11 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      transportProperties;
+}
+transportModel  Newtonian;
+// Re_H = U_b_crest * H / nu = 0.028 * 1.0 / 5.0e-6 = 5600
+nu              [0 2 -1 0 0 0 0] 5.0e-06;

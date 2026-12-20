@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "${0%/*}" || exit 1
+
+if [[ ! -f "constant/tbnn_weights.json" ]]; then
+    echo "ERROR: constant/tbnn_weights.json not found." >&2
+    echo "Export a TBNN JSON ABI v1.1 model from cfd-torch-labs (e.g. square_duct_ensemble_wu47/tbnn_weights.json) into constant/tbnn_weights.json first." >&2
+    exit 1
+fi
+
+echo "[squareDuct_Re2000_SST] Generating wall-resolved 96x96 mesh (9,216 cells) ..."
+blockMesh > log.blockMesh 2>&1
+checkMesh > log.checkMesh 2>&1
+
+case "${WM_PROJECT_VERSION:-}" in
+    v*)
+        echo "[squareDuct_Re2000_SST] Running full-coupled-RANS tbnnNonlinearSST via simpleFoam (${WM_PROJECT_VERSION}) ..."
+        simpleFoam > log.simpleFoam 2>&1
+        ;;
+    *)
+        echo "[squareDuct_Re2000_SST] Running full-coupled-RANS tbnnNonlinearSST via foamRun (${WM_PROJECT_VERSION:-11}) ..."
+        foamRun -solver incompressibleFluid > log.foamRun 2>&1
+        ;;
+esac
+
+echo "[squareDuct_Re2000_SST] Running tbnnFoam -latestTime ..."
+tbnnFoam -latestTime > log.tbnnFoam 2>&1
+
+echo "[squareDuct_Re2000_SST] Done."
