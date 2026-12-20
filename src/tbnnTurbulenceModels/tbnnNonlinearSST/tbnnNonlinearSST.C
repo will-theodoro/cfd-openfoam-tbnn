@@ -33,6 +33,7 @@ addToRunTimeSelectionTable
     dictionary
 );
 #else
+using RASincompressibleMomentumTransportModel = Foam::incompressible::RASModel;
 addToRunTimeSelectionTable
 (
     RASincompressibleMomentumTransportModel,
