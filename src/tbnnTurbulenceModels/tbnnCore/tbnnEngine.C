@@ -714,9 +714,68 @@ SingleMemberNet loadMember(
 // TbnnEngine::Impl
 // =========================================================================
 
+struct SpartaModel
+{
+    int maxPolyInvariants = 5;
+    std::vector<int> basisIndices;
+    std::vector<std::vector<int>> exponents; // [nPoly][maxPolyInvariants]
+    std::array<double, 10> anchor{};
+    std::vector<std::vector<double>> anisotropyCoeffs; // [nActiveBasis][nPoly]
+    std::vector<double> rkCoeffs;                      // [nPoly]
+    double rkClipMin = -0.045;
+    double rkClipMax = 0.0315;
+    bool hasRk = false;
+
+    std::pair<std::array<double, 10>, double> evaluate(const std::vector<double>& feats) const noexcept
+    {
+        std::array<double, 10> g = anchor;
+        const std::size_t nPoly = exponents.size();
+        const std::size_t nFeat = std::min<std::size_t>(
+            static_cast<std::size_t>(maxPolyInvariants), feats.size()
+        );
+        double rkRaw = 0.0;
+        for (std::size_t p = 0; p < nPoly; ++p)
+        {
+            double mon = 1.0;
+            const auto& expRow = exponents[p];
+            for (std::size_t j = 0; j < std::min(nFeat, expRow.size()); ++j)
+            {
+                const int pw = expRow[j];
+                if (pw == 1)
+                {
+                    mon *= feats[j];
+                }
+                else if (pw == 2)
+                {
+                    mon *= feats[j] * feats[j];
+                }
+                else if (pw > 2)
+                {
+                    for (int k = 0; k < pw; ++k) mon *= feats[j];
+                }
+            }
+            for (std::size_t b = 0; b < basisIndices.size(); ++b)
+            {
+                const int bi = basisIndices[b];
+                if (bi >= 0 && bi < 10 && p < anisotropyCoeffs[b].size())
+                {
+                    g[static_cast<std::size_t>(bi)] += anisotropyCoeffs[b][p] * mon;
+                }
+            }
+            if (hasRk && p < rkCoeffs.size())
+            {
+                rkRaw += rkCoeffs[p] * mon;
+            }
+        }
+        const double rkClamped = hasRk ? std::clamp(rkRaw, rkClipMin, rkClipMax) : 0.0;
+        return {g, rkClamped};
+    }
+};
+
 struct TbnnEngine::Impl
 {
     bool isLoaded = false;
+    bool isSparta = false;
     std::string modelName = "boussinesq";
     std::string invariantSet = "pope5";
     std::string scaling = "ling2016";
@@ -732,6 +791,7 @@ struct TbnnEngine::Impl
     std::vector<double> featMean;
     std::vector<double> featStd;
     std::vector<SingleMemberNet> members;
+    SpartaModel sparta;
 
 #ifdef USE_RUST_KERNELS
     CfdTbnnHandle* rustHandle = nullptr;
@@ -759,6 +819,10 @@ const std::string& TbnnEngine::scaling() const noexcept { return impl_->scaling;
 bool TbnnEngine::needsPressureAndKGradients() const noexcept
 {
     return impl_->invariantSet == "wu47";
+}
+bool TbnnEngine::hasRkCorrection() const noexcept
+{
+    return impl_->isSparta && impl_->sparta.hasRk;
 }
 double TbnnEngine::cMu() const noexcept { return impl_->cMu; }
 
@@ -940,6 +1004,63 @@ void TbnnEngine::load(const std::string& modelPath)
 #endif
 
     impl_->members.clear();
+    impl_->isSparta = false;
+    if (impl_->modelName == "sparta_closure")
+    {
+        const JsonVal* sp = root.get("sparta");
+        if (!sp || sp->type != JsonVal::Object)
+        {
+            throw std::runtime_error("Missing sparta object in sparta_closure JSON");
+        }
+        SpartaModel sm;
+        if (const JsonVal* v = sp->get("max_poly_invariants")) sm.maxPolyInvariants = static_cast<int>(v->num);
+        if (const JsonVal* v = sp->get("rk_clip_min")) sm.rkClipMin = v->num;
+        if (const JsonVal* v = sp->get("rk_clip_max")) sm.rkClipMax = v->num;
+        if (const JsonVal* v = sp->get("basis_indices"))
+        {
+            for (const auto& elem : v->arr) sm.basisIndices.push_back(static_cast<int>(elem.num));
+        }
+        if (const JsonVal* v = sp->get("exponents"))
+        {
+            for (const auto& row : v->arr)
+            {
+                std::vector<int> erow;
+                for (const auto& e : row.arr) erow.push_back(static_cast<int>(e.num));
+                sm.exponents.push_back(std::move(erow));
+            }
+        }
+        if (const JsonVal* v = sp->get("boussinesq_anchor"))
+        {
+            for (std::size_t i = 0; i < std::min<std::size_t>(10, v->arr.size()); ++i)
+            {
+                sm.anchor[i] = v->arr[i].num;
+            }
+        }
+        if (const JsonVal* v = sp->get("anisotropy_coeffs"))
+        {
+            for (const auto& row : v->arr)
+            {
+                sm.anisotropyCoeffs.push_back(extractVec1D(row));
+            }
+        }
+        if (const JsonVal* v = sp->get("rk_coeffs"))
+        {
+            sm.rkCoeffs = extractVec1D(*v);
+            for (double c : sm.rkCoeffs)
+            {
+                if (std::abs(c) > 1e-12)
+                {
+                    sm.hasRk = true;
+                    break;
+                }
+            }
+        }
+        impl_->sparta = std::move(sm);
+        impl_->isSparta = true;
+        impl_->isLoaded = true;
+        return;
+    }
+
     const JsonVal* sd = root.get("state_dict");
     if (!sd || sd->type != JsonVal::Object)
     {
@@ -1048,6 +1169,8 @@ BatchStats TbnnEngine::predictBatch
 #endif
 
 #ifdef USE_RUST_KERNELS
+    if (!impl_->isSparta)
+    {
     std::vector<double> guFlat(n * 9);
     for (std::size_t i = 0; i < n; ++i)
     {
@@ -1098,12 +1221,14 @@ BatchStats TbnnEngine::predictBatch
         out[i].nutEff = nut[i];
         out[i].sigmaEpi = sepi[i];
         out[i].sigmaAlea = salea[i];
+        out[i].rkDimless = 0.0;
         const Vec3 e = symmetricEigenvalues3x3(out[i].bTotal);
         stats.minEig = std::min(stats.minEig, e[2]);
         stats.maxEig = std::max(stats.maxEig, e[0]);
         stats.maxAbsTrace = std::max(stats.maxAbsTrace, std::abs(trace(out[i].bTotal)));
     }
     return stats;
+    }
 #endif
 
     std::size_t nProjected = 0;
@@ -1112,14 +1237,14 @@ BatchStats TbnnEngine::predictBatch
     double maxAbsTrace = stats.maxAbsTrace;
 
 #ifdef _OPENMP
-    #pragma omp parallel reduction(+:nProjected) reduction(min:minEig) reduction(max:maxEig, maxAbsTrace)
+    #pragma omp parallel if(!impl_->isSparta) reduction(+:nProjected) reduction(min:minEig) reduction(max:maxEig, maxAbsTrace)
 #endif
     {
         ScratchBuf buf;
         std::vector<double> feats;
         feats.reserve(47);
         const std::size_t nMembers = impl_->members.size();
-        const double invM = 1.0 / static_cast<double>(nMembers);
+        const double invM = (nMembers > 0) ? (1.0 / static_cast<double>(nMembers)) : 0.0;
         std::vector<Mat3> memberB(nMembers);
 
 #ifdef _OPENMP
@@ -1211,66 +1336,92 @@ BatchStats TbnnEngine::predictBatch
             // Per-member inference, realizability projection, and Bessel-corrected UQ decomposition
             Mat3 bTot = zeroMat();
             double g1Mean = 0.0;
-            double aleaVarAcc = 0.0;
-            bool anyAlea = false;
+            double sigmaEpi = 0.0;
+            double sigmaAlea = 0.0;
+            double rkDimless = 0.0;
             bool cellProjected = false;
 
-            for (std::size_t m = 0; m < nMembers; ++m)
+            if (impl_->isSparta)
             {
-                const auto [gm, lv] = impl_->members[m].predictCoeffsAndLogVar(feats, buf);
-                g1Mean += gm[0];
-                Mat3 bm = zeroMat();
+                const auto [gSp, rkSp] = impl_->sparta.evaluate(feats);
+                g1Mean = gSp[0];
+                rkDimless = rkSp;
                 for (int t = 0; t < 10; ++t)
                 {
-                    bm = add(bm, scale(basis[t], gm[t]));
+                    bTot = add(bTot, scale(basis[t], gSp[t]));
                 }
                 if (enforceRealizability)
                 {
                     bool proj = false;
-                    bm = projectRealizable(bm, &proj);
+                    bTot = projectRealizable(bTot, &proj);
                     if (proj) cellProjected = true;
                 }
                 else
                 {
-                    bm = deviatoric(symmPart(bm));
+                    bTot = deviatoric(symmPart(bTot));
                 }
-                memberB[m] = bm;
-                bTot = add(bTot, bm);
-                if (impl_->members[m].hasLogVarHead)
-                {
-                    aleaVarAcc += std::exp(lv);
-                    anyAlea = true;
-                }
+                if (cellProjected) ++nProjected;
             }
-            bTot = scale(bTot, invM);
-            g1Mean *= invM;
-            if (cellProjected) ++nProjected;
-
-            double sigmaEpi = 0.0;
-            if (nMembers >= 2)
+            else
             {
-                double epiVarSum = 0.0;
+                double aleaVarAcc = 0.0;
+                bool anyAlea = false;
                 for (std::size_t m = 0; m < nMembers; ++m)
                 {
-                    for (int c = 0; c < 9; ++c)
+                    const auto [gm, lv] = impl_->members[m].predictCoeffsAndLogVar(feats, buf);
+                    g1Mean += gm[0];
+                    Mat3 bm = zeroMat();
+                    for (int t = 0; t < 10; ++t)
                     {
-                        const double d = memberB[m][c] - bTot[c];
-                        epiVarSum += d * d;
+                        bm = add(bm, scale(basis[t], gm[t]));
+                    }
+                    if (enforceRealizability)
+                    {
+                        bool proj = false;
+                        bm = projectRealizable(bm, &proj);
+                        if (proj) cellProjected = true;
+                    }
+                    else
+                    {
+                        bm = deviatoric(symmPart(bm));
+                    }
+                    memberB[m] = bm;
+                    bTot = add(bTot, bm);
+                    if (impl_->members[m].hasLogVarHead)
+                    {
+                        aleaVarAcc += std::exp(lv);
+                        anyAlea = true;
                     }
                 }
-                const double epiVarMean = epiVarSum / (9.0 * static_cast<double>(nMembers - 1));
-                sigmaEpi = std::sqrt(std::max(epiVarMean, 1e-16));
+                bTot = scale(bTot, invM);
+                g1Mean *= invM;
+                if (cellProjected) ++nProjected;
+
+                if (nMembers >= 2)
+                {
+                    double epiVarSum = 0.0;
+                    for (std::size_t m = 0; m < nMembers; ++m)
+                    {
+                        for (int c = 0; c < 9; ++c)
+                        {
+                            const double d = memberB[m][c] - bTot[c];
+                            epiVarSum += d * d;
+                        }
+                    }
+                    const double epiVarMean = epiVarSum / (9.0 * static_cast<double>(nMembers - 1));
+                    sigmaEpi = std::sqrt(std::max(epiVarMean, 1e-16));
+                }
+                sigmaAlea = anyAlea
+                    ? std::sqrt(std::max(aleaVarAcc * invM, 1e-16))
+                    : 0.0;
             }
-            const double sigmaAlea = anyAlea
-                ? std::sqrt(std::max(aleaVarAcc * invM, 1e-16))
-                : 0.0;
 
             // Stress-conserving implicit/explicit split: when g1 >= 0 (anti-diffusive),
             // move g1*T^(1) into explicit bNonlin so bLin + bNonlin == bTot identically.
             const Mat3 bLin = (g1Mean < 0.0) ? scale(basis[0], g1Mean) : zeroMat();
             const Mat3 bNonlin = sub(bTot, bLin);
             const double nutVal = computeEffectiveNuT(g1Mean, gradU[i], ki, ei, 0.0, 1e6);
-            out[i] = {bTot, bLin, bNonlin, g1Mean, nutVal, sigmaEpi, sigmaAlea};
+            out[i] = {bTot, bLin, bNonlin, g1Mean, nutVal, sigmaEpi, sigmaAlea, rkDimless};
 
             const Vec3 e = symmetricEigenvalues3x3(bTot);
             minEig = std::min(minEig, e[2]);

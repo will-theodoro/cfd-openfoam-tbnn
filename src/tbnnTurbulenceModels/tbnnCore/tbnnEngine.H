@@ -32,6 +32,7 @@ struct CellPrediction
     double nutEff;
     double sigmaEpi;
     double sigmaAlea;
+    double rkDimless;
 };
 
 struct BatchStats
@@ -68,6 +69,7 @@ public:
     const std::string& invariantSet() const noexcept;
     const std::string& scaling() const noexcept;
     bool needsPressureAndKGradients() const noexcept;
+    bool hasRkCorrection() const noexcept;
     double cMu() const noexcept;
 
     //- Compute scaling-consistent effective eddy viscosity nu_t^eff from g^(1):

@@ -48,7 +48,9 @@ All runs below are **`full-coupled-RANS`** (`simpleFoam` + `tbnnNonlinearSST`, `
 | Case (`full-coupled-RANS`) | $U_x$ rel-$L_2$ vs DNS | $(V, W)$ rel-$L_2$ vs DNS | $r(V, W)$ vs DNS | $k$ rel-$L_2$ vs DNS | Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | `kOmegaSST` baseline (`tbnnBlend=0`) | `0.1137` | `1.0000` | `+0.0000` | `0.3862` | Matches McConkey SST within `0.94%`; zero secondary flow |
-| **`DeepEnsembleTBNN (Wu-47)` (`sstOrthogonal`)** | **`0.0942` (-17.1%)** | **`0.7862` (-21.4%)** | **`+0.8065`** | **`0.3860`** | Recovers 8 corner vortices & sharpens axial isovels; TKE preserved |
+| `DeepEnsembleTBNN (Wu-47)` (`sstOrthogonal`) | `0.0942` (-17.1%) | `0.7862` (-21.4%) | **`+0.8065`** | `0.3860` | Recovers 8 corner vortices & sharpens axial isovels; TKE preserved |
+| **`SpaRTA Symbolic + R_k` (`sstOrthogonal`, `injectRk=true`)** | **`0.0811` (-28.7%)** | **`0.6445` (-35.5%)** | `+0.7973` | **`0.3630`** | Breaks the ~40% TKE ceiling via implicit $R_k$; `74.3%` DNS peak $|U_{yz}|$; `147×` faster single-thread |
+| `SpaRTA Symbolic b-only` (`injectRk=false`) | `0.1010` | `1.0500` | `+0.6483` | `0.4775` | Overshoots secondary peak (`148%` DNS) without $R_k$ |
 | `DeepEnsembleTBNN (Wu-47)` (`optimalNut`) | `0.2483` | `0.9742` | `+0.5610` | `0.9965` | TKE relaminarization from ~40% $k_{\text{SST}}$ deficit without $R_k$ |
 | `DeepEnsembleTBNN (Wu-47)` (`sstDefect`) | `0.2372` | `0.9721` | `+0.6130` | `0.9956` | TKE relaminarization from ~40% $k_{\text{SST}}$ deficit without $R_k$ |
 
@@ -58,19 +60,22 @@ All runs below are **`full-coupled-RANS`** (`simpleFoam` + `tbnnNonlinearSST`, `
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | DNS reference (Xiao 2020) | `0.209` | `4.684` (`0.000H`) | `0.0000` | `0.0000` | Target |
 | `kOmegaSST` baseline (`tbnnBlend=0`) | `0.286` | `6.676` (`+1.991H`) | `0.1350` | `0.4411` | Overpredicts recirculation bubble |
-| **`LingTBNN (Pope-5)` (`sstOrthogonal`)** | `0.285` | **`6.145` (`+1.460H`, -26.7% err)** | **`0.1258` (-6.8%)** | `0.4540` | Best unseen LGO *a posteriori* generalization |
+| **`SpaRTA Symbolic 6-term` (`sstOrthogonal`, `injectRk=false`)** | `0.294` | **`5.271` (`+0.586H`, -70.6% err)** | `0.1318` (-2.4%) | `0.4576` | 6-term analytical law (`4.97 ms/iter`); best unseen reattachment |
+| **`LingTBNN (Pope-5)` (`sstOrthogonal`)** | `0.285` | `6.145` (`+1.460H`, -26.7% err) | **`0.1258` (-6.8%)** | `0.4540` | Best unseen LGO full-field velocity RMSE |
 | `LingTBNN (Wu-47)` (`sstOrthogonal`) | `0.279` | `6.645` (`+1.960H`) | `0.1291` (-4.4%) | `0.4540` | Beats baseline; mild Wu-47 OOD damping |
 | `DeepEnsembleTBNN (Wu-47)` (`sstOrthogonal`) | `0.276` | `6.646` (`+1.962H`) | `0.1328` (-1.6%) | `0.4498` | Beats baseline; highlights *a priori* vs *a posteriori* gap |
+| `SpaRTA Symbolic + R_k` (`injectRk=true`) | `0.288` | `6.659` (`+1.975H`) | `0.1446` | `0.5237` | OOD $R_k$ ($R^2 < 0$) extrapolates negative $r_k$ in free shear layer |
 | `LingTBNN (Pope-5)` (`optimalNut`) | `0.285` | `1.650` (`-3.034H`) | `0.2828` | `0.8218` | TKE collapse without $R_k$ |
 | `DeepEnsembleTBNN (Wu-47)` (`optimalNut`) | `0.286` | `3.815` (`-0.870H`) | `0.4038` | `0.9527` | TKE collapse without $R_k$ |
 
-### 3. Inference Throughput Benchmark (Native C++17 Zero-Alloc + OpenMP, WSL2 20 threads)
+### 3. Inference Throughput Benchmark (WSL2, 20 Logical CPUs)
 
-| Model | Mesh Size | 1 Thread | 20 Threads (OpenMP) | Speedup |
+| Model | Mesh Size | C++17 (1 thr) | C++17 OpenMP (20 thr) | Rust C-ABI Rayon (20 thr) |
 | :--- | :---: | :---: | :---: | :---: |
-| `LingTBNN` (Pope-5, 7k params) | 14,751 cells | `26.2 ms/iter` | **`18.4 ms/iter`** | `1.43×` |
-| `DeepEnsembleTBNN` (Wu-47, M=5, 188k params) | 9,216 cells | `450.2 ms/iter` | **`100.9 ms/iter`** | `4.46×` |
-| `DeepEnsembleTBNN` (Wu-47, M=5, 188k params) | 14,751 cells | `723.3 ms/iter` | **`143.7 ms/iter`** | `5.03×` |
+| **`SpaRTA` (6-term symbolic)** | 14,751 cells | **`4.97 ms/iter`** | **`4.97 ms/iter`** *(single-thread fast path)* | — |
+| `LingTBNN` (Pope-5, 7k params) | 14,751 cells | `26.63 ms/iter` | `15.71 ms/iter` | **`8.50 ms/iter`** (`1.85×`) |
+| `DeepEnsembleTBNN` (Wu-47, M=5, 188k params) | 9,216 cells | `454.11 ms/iter` | `120.79 ms/iter` | **`72.13 ms/iter`** (`1.67×`) |
+| `DeepEnsembleTBNN` (Wu-47, M=5, 188k params) | 14,751 cells | `732.95 ms/iter` | `140.46 ms/iter` | **`115.80 ms/iter`** (`1.21×`) |
 
 ---
 
