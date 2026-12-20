@@ -53,6 +53,8 @@ protected:
         word couplingMode_;
         dimensionedScalar tbnnBlend_;
         dimensionedScalar stressRelax_;
+        Switch injectRk_;
+        dimensionedScalar rkBlend_;
         label startIter_;
         label rampIters_;
         dimensionedScalar cMuMin_;
@@ -76,6 +78,8 @@ protected:
         volScalarField sigmaTBNN_;
         volScalarField sigmaEpiTBNN_;
         volScalarField sigmaAleaTBNN_;
+        volScalarField rkDimless_;
+        volScalarField rkTBNN_;
 
     // Protected Member Functions
 

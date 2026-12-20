@@ -333,6 +333,17 @@ void tbnnNonlinearSST::correctNonlinearStress(const volTensorField& gradU)
         nut_[i] = (1.0 - omegaRel)*double(nut_[i]) + omegaRel*nutTarget;
         nonlinearStress_[i] = (1.0 - omegaRel)*nonlinearStress_[i] + omegaRel*tauNlTarget;
 
+        const double rkBlendVal = std::clamp(double(rkBlend_.value()), 0.0, 1.0);
+        const double rkDimTarget =
+            (bool(injectRk_) && engine_.hasRkCorrection())
+            ? (alphaEff*rkBlendVal*pred.rkDimless)
+            : 0.0;
+        const double betaStarLim = 0.35*double(betaStar_.value());
+        const double rkClamped = std::clamp(rkDimTarget, -0.5*double(betaStar_.value()), betaStarLim);
+        rkDimless_[i] = (1.0 - omegaRel)*double(rkDimless_[i]) + omegaRel*rkClamped;
+        const double oi = std::max(double(omega_[i]), omegaMinVal);
+        rkTBNN_[i] = 2.0*ki*oi*double(rkDimless_[i]);
+
         bTBNN_[i] = bTot;
         sigmaEpiTBNN_[i] = pred.sigmaEpi;
         sigmaAleaTBNN_[i] = pred.sigmaAlea;
@@ -345,6 +356,8 @@ void tbnnNonlinearSST::correctNonlinearStress(const volTensorField& gradU)
     sigmaEpiTBNN_.correctBoundaryConditions();
     sigmaAleaTBNN_.correctBoundaryConditions();
     sigmaTBNN_.correctBoundaryConditions();
+    rkDimless_.correctBoundaryConditions();
+    rkTBNN_.correctBoundaryConditions();
 }
 
 
@@ -451,6 +464,14 @@ tbnnNonlinearSST::tbnnNonlinearSST
     stressRelax_
     (
         dimensioned<scalar>::lookupOrAddToDict("stressRelax", coeffDict_, 0.25)
+    ),
+    injectRk_
+    (
+        coeffDict_.lookupOrDefault<Switch>("injectRk", true)
+    ),
+    rkBlend_
+    (
+        dimensioned<scalar>::lookupOrAddToDict("rkBlend", coeffDict_, 1.0)
     ),
     startIter_
     (
@@ -561,6 +582,34 @@ tbnnNonlinearSST::tbnnNonlinearSST
         ),
         mesh_,
         dimensionedScalar("sigmaAleaTBNN", dimless, 0.0)
+    ),
+
+    rkDimless_
+    (
+        IOobject
+        (
+            TBNN_GROUP_NAME("rkDimless", alphaRhoPhi.group()),
+            TBNN_TIME_NAME(runTime_),
+            mesh_,
+            IOobject::NO_READ,
+            IOobject::NO_WRITE
+        ),
+        mesh_,
+        dimensionedScalar("rkDimless", dimless, 0.0)
+    ),
+
+    rkTBNN_
+    (
+        IOobject
+        (
+            TBNN_GROUP_NAME("rkTBNN", alphaRhoPhi.group()),
+            TBNN_TIME_NAME(runTime_),
+            mesh_,
+            IOobject::NO_READ,
+            IOobject::AUTO_WRITE
+        ),
+        mesh_,
+        dimensionedScalar("rkTBNN", sqr(dimVelocity)/dimTime, 0.0)
     )
 {
     bound(k_, kMin_);
@@ -578,7 +627,10 @@ tbnnNonlinearSST::tbnnNonlinearSST
             << " startIter=" << startIter_
             << " rampIters=" << rampIters_
             << " couplingMode=" << couplingMode_
-            << " stressRelax=" << stressRelax_.value() << endl;
+            << " stressRelax=" << stressRelax_.value()
+            << " injectRk=" << injectRk_
+            << " hasRk=" << engine_.hasRkCorrection()
+            << " rkBlend=" << rkBlend_.value() << endl;
     }
     else
     {
@@ -614,6 +666,8 @@ bool tbnnNonlinearSST::read()
         couplingMode_ = coeffDict().lookupOrDefault<word>("couplingMode", couplingMode_);
         tbnnBlend_.readIfPresent(coeffDict());
         stressRelax_.readIfPresent(coeffDict());
+        injectRk_ = coeffDict().lookupOrDefault<Switch>("injectRk", injectRk_);
+        rkBlend_.readIfPresent(coeffDict());
         startIter_ = coeffDict().lookupOrDefault<label>("startIter", startIter_);
         rampIters_ = coeffDict().lookupOrDefault<label>("rampIters", rampIters_);
         cMuMin_.readIfPresent(coeffDict());
@@ -711,7 +765,9 @@ void tbnnNonlinearSST::correct()
             min(G(), (c1_*betaStar_)*k_()*omega_())
         );
 
-        // Turbulent kinetic energy equation
+        // Turbulent kinetic energy equation with implicit k-corrective residual R_k = 2*k*omega*rkDimless:
+        //   net dissipation coefficient betaStarEff = max(betaStar - 2*rkDimless, 0.3*betaStar) > 0
+        // guarantees unconditional diagonal dominance and k-positivity.
         tmp<fvScalarMatrix> kEqn
         (
             fvm::ddt(k_)
@@ -719,7 +775,15 @@ void tbnnNonlinearSST::correct()
           - fvm::laplacian(DkEff(F1), k_)
          ==
             Pk
-          - fvm::Sp(betaStar_*omega_(), k_)
+          - fvm::Sp
+            (
+                max
+                (
+                    betaStar_ - scalar(2.0)*rkDimless_(),
+                    scalar(0.3)*betaStar_
+                )*omega_(),
+                k_
+            )
         );
 
         kEqn.ref().relax();
