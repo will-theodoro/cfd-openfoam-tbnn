@@ -45,6 +45,10 @@ All runs below are **`full-coupled-RANS`** (`simpleFoam` + `tbnnNonlinearSST`, `
 
 ### 1. Square Duct ($Re_b = 2000$, Pinelli 2010 / McConkey `duct_Re2000`, 9,216 cells)
 
+<p align="center">
+  <img src="docs/figures/openfoam_3d_square_duct_validation.png" alt="OpenFOAM v2606 3D full-coupled-RANS Square Duct Re_b=2000 validation" width="100%">
+</p>
+
 | Case (`full-coupled-RANS`) | $U_x$ rel-$L_2$ vs DNS | $(V, W)$ rel-$L_2$ vs DNS | $r(V, W)$ vs DNS | $k$ rel-$L_2$ vs DNS | Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
 | `kOmegaSST` baseline (`tbnnBlend=0`) | `0.1137` | `1.0000` | `+0.0000` | `0.3862` | Matches McConkey SST within `0.94%`; zero secondary flow |
@@ -55,6 +59,10 @@ All runs below are **`full-coupled-RANS`** (`simpleFoam` + `tbnnNonlinearSST`, `
 | `DeepEnsembleTBNN (Wu-47)` (`sstDefect`) | `0.2372` | `0.9721` | `+0.6130` | `0.9956` | TKE relaminarization from ~40% $k_{\text{SST}}$ deficit without $R_k$ |
 
 ### 2. Periodic Hills ($Re_H = 5600$, Xiao 2020 / McConkey `case_1p0`, 14,751 cells, **100% Unseen Leave-Geometry-Out**)
+
+<p align="center">
+  <img src="docs/figures/openfoam_3d_periodic_hills_validation.png" alt="OpenFOAM v2606 full-coupled-RANS 100% unseen Periodic Hills Re_H=5600 validation" width="100%">
+</p>
 
 | Case (`full-coupled-RANS`) | $x_{\text{sep}}/H$ | $x_r/H$ (err vs DNS `4.684`) | $U_{xy}$ rel-$L_2$ vs DNS | $k$ rel-$L_2$ vs DNS | Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
