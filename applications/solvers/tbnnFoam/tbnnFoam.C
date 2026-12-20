@@ -10,9 +10,18 @@
     - nutTBNN (volScalarField):     effective eddy viscosity clamp(-g1)*k^2/eps
 \*---------------------------------------------------------------------------*/
 
-#include "fvCFD.H"
-#include "timeSelector.H"
 #include "tbnnCompat.H"
+#if TBNN_FOAM_ESI
+    #include "fvCFD.H"
+#else
+    #include "argList.H"
+    #include "Time.H"
+    #include "fvMesh.H"
+    #include "volFields.H"
+    #include "fvcGrad.H"
+    #include "IOdictionary.H"
+#endif
+#include "timeSelector.H"
 #include "tbnnEngine.H"
 
 #include <algorithm>
