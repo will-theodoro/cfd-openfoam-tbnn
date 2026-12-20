@@ -1,0 +1,16 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      transportProperties;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+transportModel  Newtonian;
+
+// Re_b = U_b * h / nu = 0.48184 * 0.5 / 1.2046e-4 = 2000.0
+nu              [0 2 -1 0 0 0 0] 1.2046e-04;
+
+// ************************************************************************* //

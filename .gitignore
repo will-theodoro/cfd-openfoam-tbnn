@@ -1,8 +1,9 @@
 # OpenFOAM wmake build outputs & optional downloaded deps
 .deps/
 platforms/
-lnInclude/
-Make/linux*/
+**/lnInclude/
+**/Make/linux*/
+**/compile_commands.json
 *.o
 *.dep
 *.so

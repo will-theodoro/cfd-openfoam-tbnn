@@ -4,18 +4,24 @@
 
 #include "tbnnNonlinearKE.H"
 #include "bound.H"
-#include "makeMomentumTransportModel.H"
+#if TBNN_FOAM_ESI
+    #include "addToRunTimeSelectionTable.H"
+#else
+    #include "makeMomentumTransportModel.H"
+#endif
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
+#if !TBNN_FOAM_ESI
 makeMomentumTransportModelTypes
 (
     geometricOneField,
     geometricOneField,
     incompressibleMomentumTransportModel
 )
+#endif
 
 namespace Foam
 {
@@ -27,12 +33,21 @@ namespace RASModels
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
 defineTypeNameAndDebug(tbnnNonlinearKE, 0);
+#if TBNN_FOAM_ESI
+addToRunTimeSelectionTable
+(
+    RASModel,
+    tbnnNonlinearKE,
+    dictionary
+);
+#else
 addToRunTimeSelectionTable
 (
     RASincompressibleMomentumTransportModel,
     tbnnNonlinearKE,
     dictionary
 );
+#endif
 
 // * * * * * * * * * * * * Protected Member Functions  * * * * * * * * * * * //
 
@@ -190,8 +205,14 @@ tbnnNonlinearKE::tbnnNonlinearKE
     const volVectorField& U,
     const surfaceScalarField& alphaRhoPhi,
     const surfaceScalarField& phi,
+#if TBNN_FOAM_ESI
+    const transportModel& transport,
+    const word& propertiesName,
+    const word& type
+#else
     const viscosity& viscosity,
     const word& type
+#endif
 )
 :
     nonlinearEddyViscosity<incompressible::RASModel>
@@ -202,7 +223,12 @@ tbnnNonlinearKE::tbnnNonlinearKE
         U,
         alphaRhoPhi,
         phi,
+#if TBNN_FOAM_ESI
+        transport,
+        propertiesName
+#else
         viscosity
+#endif
     ),
 
     Ceps1_
@@ -257,8 +283,8 @@ tbnnNonlinearKE::tbnnNonlinearKE
     (
         IOobject
         (
-            this->groupName("k"),
-            runTime_.name(),
+            TBNN_GROUP_NAME("k", alphaRhoPhi.group()),
+            TBNN_TIME_NAME(runTime_),
             mesh_,
             IOobject::MUST_READ,
             IOobject::AUTO_WRITE
@@ -270,8 +296,8 @@ tbnnNonlinearKE::tbnnNonlinearKE
     (
         IOobject
         (
-            this->groupName("epsilon"),
-            runTime_.name(),
+            TBNN_GROUP_NAME("epsilon", alphaRhoPhi.group()),
+            TBNN_TIME_NAME(runTime_),
             mesh_,
             IOobject::MUST_READ,
             IOobject::AUTO_WRITE
@@ -283,8 +309,8 @@ tbnnNonlinearKE::tbnnNonlinearKE
     (
         IOobject
         (
-            this->groupName("bTBNN"),
-            runTime_.name(),
+            TBNN_GROUP_NAME("bTBNN", alphaRhoPhi.group()),
+            TBNN_TIME_NAME(runTime_),
             mesh_,
             IOobject::NO_READ,
             IOobject::AUTO_WRITE
@@ -297,8 +323,8 @@ tbnnNonlinearKE::tbnnNonlinearKE
     (
         IOobject
         (
-            this->groupName("sigmaTBNN"),
-            runTime_.name(),
+            TBNN_GROUP_NAME("sigmaTBNN", alphaRhoPhi.group()),
+            TBNN_TIME_NAME(runTime_),
             mesh_,
             IOobject::NO_READ,
             IOobject::AUTO_WRITE

@@ -1,0 +1,28 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      momentumTransport;
+}
+simulationType  RAS;
+RAS
+{
+    model           tbnnNonlinearSST;
+    turbulence      on;
+    printCoeffs     on;
+    tbnnNonlinearSSTCoeffs
+    {
+        weightsFile             "constant/tbnn_weights.json";
+        couplingMode            sstOrthogonal;
+        tbnnBlend               1.0;
+        stressRelax             0.2;
+        startIter               0;
+        rampIters               200;
+        cMuMin                  0.01;
+        cMuMax                  0.30;
+        enforceRealizability    true;
+        clipNegativeProduction  true;
+    }
+}

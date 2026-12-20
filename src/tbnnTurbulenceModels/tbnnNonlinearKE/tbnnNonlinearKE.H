@@ -7,7 +7,12 @@
 #ifndef tbnnNonlinearKE_H
 #define tbnnNonlinearKE_H
 
-#include "incompressibleMomentumTransportModels.H"
+#include "tbnnCompat.H"
+#if TBNN_FOAM_ESI
+    #include "turbulentTransportModel.H"
+#else
+    #include "incompressibleMomentumTransportModels.H"
+#endif
 #include "nonlinearEddyViscosity.H"
 #include "tbnnEngine.H"
 
@@ -70,8 +75,14 @@ public:
             const volVectorField& U,
             const surfaceScalarField& alphaRhoPhi,
             const surfaceScalarField& phi,
+#if TBNN_FOAM_ESI
+            const transportModel& transport,
+            const word& propertiesName = turbulenceModel::propertiesName,
+            const word& type = typeName
+#else
             const viscosity& viscosity,
             const word& type = typeName
+#endif
         );
 
     //- Destructor
@@ -83,20 +94,34 @@ public:
 
         tmp<volScalarField> DkEff() const
         {
+#if TBNN_FOAM_ESI
+            return tmp<volScalarField>
+            (
+                new volScalarField("DkEff", nut_/sigmak_ + nu())
+            );
+#else
             return volScalarField::New
             (
                 "DkEff",
                 nut_/sigmak_ + nu()
             );
+#endif
         }
 
         tmp<volScalarField> DepsilonEff() const
         {
+#if TBNN_FOAM_ESI
+            return tmp<volScalarField>
+            (
+                new volScalarField("DepsilonEff", nut_/sigmaEps_ + nu())
+            );
+#else
             return volScalarField::New
             (
                 "DepsilonEff",
                 nut_/sigmaEps_ + nu()
             );
+#endif
         }
 
         virtual tmp<volScalarField> k() const
@@ -111,11 +136,18 @@ public:
 
         virtual tmp<volScalarField> omega() const
         {
+#if TBNN_FOAM_ESI
+            return tmp<volScalarField>
+            (
+                new volScalarField("omega", epsilon_/(Cmu_*k_))
+            );
+#else
             return volScalarField::New
             (
                 "omega",
                 epsilon_/(Cmu_*k_)
             );
+#endif
         }
 
         virtual void correct();

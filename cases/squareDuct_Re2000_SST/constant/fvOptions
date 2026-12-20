@@ -1,0 +1,21 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      fvOptions;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+momentumSource
+{
+    type            meanVelocityForce;
+    active          yes;
+
+    selectionMode   all;
+    fields          (U);
+    Ubar            (0.48184 0 0);
+}
+
+// ************************************************************************* //

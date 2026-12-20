@@ -14,6 +14,22 @@ LIBTORCH_DIR="${LIBTORCH_DIR:-}"
 EXTRA_INC="${TBNN_EXTRA_INC:-}"
 EXTRA_LIBS="${TBNN_EXTRA_LIBS:-}"
 
+# Auto-detect OpenFOAM lineage: ESI/OpenCFD (v2406..v2606+) vs Foundation (11+)
+if [[ -z "${TBNN_FOAM_INC:-}" || -z "${TBNN_FOAM_LIBS:-}" ]]; then
+    case "${WM_PROJECT_VERSION:-}" in
+        v*)
+            echo "[cfd-openfoam-tbnn] Detected OpenFOAM ESI/OpenCFD (${WM_PROJECT_VERSION})"
+            export TBNN_FOAM_INC="-I${FOAM_SRC}/TurbulenceModels/turbulenceModels/lnInclude -I${FOAM_SRC}/TurbulenceModels/incompressible/lnInclude -I${FOAM_SRC}/transportModels"
+            export TBNN_FOAM_LIBS="-lturbulenceModels -lincompressibleTurbulenceModels -lincompressibleTransportModels"
+            ;;
+        *)
+            echo "[cfd-openfoam-tbnn] Detected OpenFOAM Foundation (${WM_PROJECT_VERSION:-11})"
+            export TBNN_FOAM_INC="-I${FOAM_SRC}/MomentumTransportModels/momentumTransportModels/lnInclude -I${FOAM_SRC}/MomentumTransportModels/incompressible/lnInclude -I${FOAM_SRC}/physicalProperties/lnInclude"
+            export TBNN_FOAM_LIBS="-lincompressibleMomentumTransportModels -lmomentumTransportModels -lphysicalProperties"
+            ;;
+    esac
+fi
+
 if [[ "${USE_RUST_KERNELS}" == "1" ]]; then
     if [[ -n "${CFD_KERNELS_RS_DIR}" ]]; then
         RUST_ROOT="${CFD_KERNELS_RS_DIR}"

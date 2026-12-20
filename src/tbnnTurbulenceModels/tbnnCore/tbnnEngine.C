@@ -178,11 +178,19 @@ std::array<double, 47> wu47Invariants
     const Mat3& ak
 ) noexcept
 {
+    // Exact ordering matching cfd-torch-labs/src/physics/turbulence/wu2018_invariants.py
     const Mat3 s2 = matmul(s, s);
+    const Mat3 s3 = matmul(s2, s);
     const Mat3 r2 = matmul(r, r);
     const Mat3 ap2 = matmul(ap, ap);
     const Mat3 ak2 = matmul(ak, ak);
-    const Mat3 s3 = matmul(s2, s);
+
+    const Mat3 rap = matmul(r, ap);
+    const Mat3 rak = matmul(r, ak);
+    const Mat3 apak = matmul(ap, ak);
+    const Mat3 r2s = matmul(r2, s);
+    const Mat3 ap2s = matmul(ap2, s);
+    const Mat3 ak2s = matmul(ak2, s);
 
     auto tr2 = [](const Mat3& a, const Mat3& b) { return trace(matmul(a, b)); };
     auto tr3 = [](const Mat3& a, const Mat3& b, const Mat3& c)
@@ -191,167 +199,66 @@ std::array<double, 47> wu47Invariants
     };
     auto tr4 = [](const Mat3& a, const Mat3& b, const Mat3& c, const Mat3& d)
     {
-        return trace(matmul(matmul(a, b), matmul(c, d)));
-    };
-    auto tr5 = [](const Mat3& a, const Mat3& b, const Mat3& c, const Mat3& d, const Mat3& e)
-    {
-        return trace(matmul(matmul(matmul(a, b), matmul(c, d)), e));
+        return trace(matmul(matmul(matmul(a, b), c), d));
     };
 
     std::array<double, 47> inv{};
     int idx = 0;
 
-    // 1-5: Pope (1975) invariants
+    // Pure S (2)
     inv[idx++] = trace(s2);
     inv[idx++] = trace(s3);
+    // Pure antisymmetric {R, A_p, A_k} (7)
     inv[idx++] = trace(r2);
-    inv[idx++] = tr2(r2, s);
-    inv[idx++] = tr2(r2, s2);
-
-    // 6-14: Quadratic & cubic with Ap, Ak
     inv[idx++] = trace(ap2);
     inv[idx++] = trace(ak2);
-    inv[idx++] = tr2(ap2, s);
+    inv[idx++] = trace(rap);
+    inv[idx++] = trace(rak);
+    inv[idx++] = trace(apak);
+    inv[idx++] = tr2(rap, ak);
+    // S + 1 antisymmetric (9)
+    inv[idx++] = trace(r2s);
+    inv[idx++] = trace(ap2s);
+    inv[idx++] = trace(ak2s);
+    inv[idx++] = tr2(r2, s2);
     inv[idx++] = tr2(ap2, s2);
-    inv[idx++] = tr2(ak2, s);
     inv[idx++] = tr2(ak2, s2);
-    inv[idx++] = tr2(r, ap);
-    inv[idx++] = tr2(r, ak);
-    inv[idx++] = tr2(ap, ak);
-
-    // 15-23: Mixed S with pairs of antisymmetric tensors
-    inv[idx++] = tr3(r, ap, s);
-    inv[idx++] = tr3(r, ap, s2);
-    inv[idx++] = tr3(r, ak, s);
-    inv[idx++] = tr3(r, ak, s2);
-    inv[idx++] = tr3(ap, ak, s);
-    inv[idx++] = tr3(ap, ak, s2);
+    inv[idx++] = tr3(r2s, r, s2);
+    inv[idx++] = tr3(ap2s, ap, s2);
+    inv[idx++] = tr3(ak2s, ak, s2);
+    // S + 2 antisymmetric (24)
+    inv[idx++] = tr2(rap, s);
+    inv[idx++] = tr2(rak, s);
+    inv[idx++] = tr2(apak, s);
+    inv[idx++] = tr2(rap, s2);
+    inv[idx++] = tr2(rak, s2);
+    inv[idx++] = tr2(apak, s2);
     inv[idx++] = tr3(r2, ap, s);
-    inv[idx++] = tr3(r2, ak, s);
     inv[idx++] = tr3(ap2, r, s);
-
-    // 24-35: Higher mixed products
-    inv[idx++] = tr3(ap2, ak, s);
+    inv[idx++] = tr3(r2, ak, s);
     inv[idx++] = tr3(ak2, r, s);
+    inv[idx++] = tr3(ap2, ak, s);
     inv[idx++] = tr3(ak2, ap, s);
     inv[idx++] = tr3(r2, ap, s2);
-    inv[idx++] = tr3(r2, ak, s2);
     inv[idx++] = tr3(ap2, r, s2);
-    inv[idx++] = tr3(ap2, ak, s2);
+    inv[idx++] = tr3(r2, ak, s2);
     inv[idx++] = tr3(ak2, r, s2);
+    inv[idx++] = tr3(ap2, ak, s2);
     inv[idx++] = tr3(ak2, ap, s2);
-    inv[idx++] = tr3(r, ap, ak);
-    inv[idx++] = tr4(r, ap, ak, s);
-    inv[idx++] = tr4(r, ak, ap, s);
-
-    // 36-47: Remaining integrity-basis invariants
-    inv[idx++] = tr4(r, ap, ak, s2);
-    inv[idx++] = tr4(r, ak, ap, s2);
-    inv[idx++] = tr4(r2, s, r, s2);
-    inv[idx++] = tr4(ap2, s, ap, s2);
-    inv[idx++] = tr4(ak2, s, ak, s2);
-    inv[idx++] = tr4(r2, ap, s, s2);
-    inv[idx++] = tr4(r2, ak, s, s2);
-    inv[idx++] = tr4(ap2, r, s, s2);
-    inv[idx++] = tr4(ap2, ak, s, s2);
-    inv[idx++] = tr4(ak2, r, s, s2);
-    inv[idx++] = tr4(ak2, ap, s, s2);
-    inv[idx++] = tr5(r2, s, ap, s2, ak);
+    inv[idx++] = tr3(r2s, ap, s2);
+    inv[idx++] = tr3(ap2s, r, s2);
+    inv[idx++] = tr3(r2s, ak, s2);
+    inv[idx++] = tr3(ak2s, r, s2);
+    inv[idx++] = tr3(ap2s, ak, s2);
+    inv[idx++] = tr3(ak2s, ap, s2);
+    // S + 3 antisymmetric (5)
+    inv[idx++] = tr3(rap, ak, s);
+    inv[idx++] = tr3(rak, ap, s);
+    inv[idx++] = tr3(rap, ak, s2);
+    inv[idx++] = tr3(rak, ap, s2);
+    inv[idx++] = tr4(rap, s, ak, s2);
 
     return inv;
-}
-
-// =========================================================================
-// Jacobi 3x3 Symmetric Eigendecomposition (for Lumley Projection)
-// =========================================================================
-
-void jacobiSym3x3(const Mat3& aIn, Vec3& evals, Mat3& evecs) noexcept
-{
-    double a[3][3] = {
-        {aIn[0], 0.5 * (aIn[1] + aIn[3]), 0.5 * (aIn[2] + aIn[6])},
-        {0.5 * (aIn[1] + aIn[3]), aIn[4], 0.5 * (aIn[5] + aIn[7])},
-        {0.5 * (aIn[2] + aIn[6]), 0.5 * (aIn[5] + aIn[7]), aIn[8]}
-    };
-    double v[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-
-    for (int iter = 0; iter < 30; ++iter)
-    {
-        int p = 0, q = 1;
-        double maxOff = std::abs(a[0][1]);
-        if (std::abs(a[0][2]) > maxOff) { maxOff = std::abs(a[0][2]); p = 0; q = 2; }
-        if (std::abs(a[1][2]) > maxOff) { maxOff = std::abs(a[1][2]); p = 1; q = 2; }
-        if (maxOff < 1e-14) break;
-
-        const double app = a[p][p];
-        const double aqq = a[q][q];
-        const double apq = a[p][q];
-        const double tau = (aqq - app) / (2.0 * apq);
-        const double t = (tau >= 0.0)
-            ? 1.0 / (tau + std::sqrt(1.0 + tau * tau))
-            : -1.0 / (-tau + std::sqrt(1.0 + tau * tau));
-        const double c = 1.0 / std::sqrt(1.0 + t * t);
-        const double s = t * c;
-
-        a[p][p] = app - t * apq;
-        a[q][q] = aqq + t * apq;
-        a[p][q] = 0.0;
-        a[q][p] = 0.0;
-        for (int r = 0; r < 3; ++r)
-        {
-            if (r != p && r != q)
-            {
-                const double arp = a[r][p];
-                const double arq = a[r][q];
-                a[r][p] = a[p][r] = c * arp - s * arq;
-                a[r][q] = a[q][r] = s * arp + c * arq;
-            }
-            const double vrp = v[r][p];
-            const double vrq = v[r][q];
-            v[r][p] = c * vrp - s * vrq;
-            v[r][q] = s * vrp + c * vrq;
-        }
-    }
-
-    int ord[3] = {0, 1, 2};
-    if (a[ord[1]][ord[1]] > a[ord[0]][ord[0]]) std::swap(ord[0], ord[1]);
-    if (a[ord[2]][ord[2]] > a[ord[1]][ord[1]]) std::swap(ord[1], ord[2]);
-    if (a[ord[1]][ord[1]] > a[ord[0]][ord[0]]) std::swap(ord[0], ord[1]);
-
-    for (int j = 0; j < 3; ++j)
-    {
-        evals[j] = a[ord[j]][ord[j]];
-        for (int i = 0; i < 3; ++i)
-        {
-            evecs[3 * i + j] = v[i][ord[j]];
-        }
-    }
-}
-
-// Project 3D vector onto probability simplex {c_i >= 0, sum c_i = 1}
-Vec3 projectSimplex3(const Vec3& x) noexcept
-{
-    double u[3] = {x[0], x[1], x[2]};
-    if (u[1] > u[0]) std::swap(u[0], u[1]);
-    if (u[2] > u[1]) std::swap(u[1], u[2]);
-    if (u[1] > u[0]) std::swap(u[0], u[1]);
-
-    double cssv = 0.0;
-    int rho = 0;
-    for (int i = 0; i < 3; ++i)
-    {
-        cssv += u[i];
-        const double t = (cssv - 1.0) / static_cast<double>(i + 1);
-        if (u[i] - t > 0.0) rho = i;
-    }
-    double sumRho = 0.0;
-    for (int i = 0; i <= rho; ++i) sumRho += u[i];
-    const double theta = (sumRho - 1.0) / static_cast<double>(rho + 1);
-
-    return {
-        std::max(x[0] - theta, 0.0),
-        std::max(x[1] - theta, 0.0),
-        std::max(x[2] - theta, 0.0)
-    };
 }
 
 // =========================================================================
@@ -519,6 +426,14 @@ public:
     }
 };
 
+struct ScratchBuf
+{
+    std::vector<double> a;
+    std::vector<double> b;
+    std::vector<double> c;
+    std::vector<double> out;
+};
+
 struct LinearLayer
 {
     std::size_t outDim = 0;
@@ -526,17 +441,20 @@ struct LinearLayer
     std::vector<double> weight; // row-major [outDim * inDim]
     std::vector<double> bias;   // [outDim]
 
-    std::vector<double> forward(const std::vector<double>& x) const
+    void forwardInto(const std::vector<double>& x, std::vector<double>& y) const
     {
-        std::vector<double> y(outDim, 0.0);
+        y.resize(outDim);
+        const double* __restrict xPtr = x.data();
+        double* __restrict yPtr = y.data();
+        const double* __restrict wPtr = weight.data();
+        const bool hasBias = !bias.empty();
         for (std::size_t i = 0; i < outDim; ++i)
         {
-            double acc = bias.empty() ? 0.0 : bias[i];
-            const double* row = &weight[i * inDim];
-            for (std::size_t j = 0; j < inDim; ++j) acc += row[j] * x[j];
-            y[i] = acc;
+            double acc = hasBias ? bias[i] : 0.0;
+            const double* __restrict row = wPtr + i * inDim;
+            for (std::size_t j = 0; j < inDim; ++j) acc += row[j] * xPtr[j];
+            yPtr[i] = acc;
         }
-        return y;
     }
 };
 
@@ -545,39 +463,68 @@ struct LayerNorm1D
     std::vector<double> weight;
     std::vector<double> bias;
 
-    std::vector<double> forward(const std::vector<double>& x) const
+    void forwardInto(const std::vector<double>& x, std::vector<double>& y) const
     {
         const std::size_t n = x.size();
+        y.resize(n);
         double mean = 0.0;
-        for (double v : x) mean += v;
+        for (std::size_t i = 0; i < n; ++i) mean += x[i];
         mean /= static_cast<double>(n);
         double var = 0.0;
-        for (double v : x) { const double d = v - mean; var += d * d; }
+        for (std::size_t i = 0; i < n; ++i) { const double d = x[i] - mean; var += d * d; }
         var /= static_cast<double>(n);
         const double invStd = 1.0 / std::sqrt(var + 1e-5);
-        std::vector<double> y(n);
         for (std::size_t i = 0; i < n; ++i)
         {
             y[i] = (x[i] - mean) * invStd * weight[i] + bias[i];
         }
-        return y;
     }
 };
+
+enum class Activation { SiLU, LeakyReLU, Tanh, ReLU, GELU };
+
+inline double applyActivation(double v, Activation act) noexcept
+{
+    switch (act)
+    {
+        case Activation::SiLU:
+            return v / (1.0 + std::exp(-v));
+        case Activation::LeakyReLU:
+            return (v >= 0.0) ? v : 0.01 * v;
+        case Activation::Tanh:
+            return std::tanh(v);
+        case Activation::ReLU:
+            return (v > 0.0) ? v : 0.0;
+        case Activation::GELU:
+            return 0.5 * v * (1.0 + std::erf(v / std::sqrt(2.0)));
+    }
+    return v;
+}
+
+inline Activation parseActivation(const std::string& name, Activation fallback) noexcept
+{
+    if (name == "silu" || name == "swish") return Activation::SiLU;
+    if (name == "leaky_relu" || name == "leakyrelu") return Activation::LeakyReLU;
+    if (name == "tanh") return Activation::Tanh;
+    if (name == "relu") return Activation::ReLU;
+    if (name == "gelu") return Activation::GELU;
+    return fallback;
+}
 
 struct ResBlock
 {
     LayerNorm1D norm;
     LinearLayer fc1;
     LinearLayer fc2;
+    Activation act = Activation::SiLU;
 
-    std::vector<double> forward(const std::vector<double>& x) const
+    void forwardInPlace(std::vector<double>& x, ScratchBuf& buf) const
     {
-        auto h = norm.forward(x);
-        h = fc1.forward(h);
-        for (double& v : h) v = v / (1.0 + std::exp(-v)); // SiLU
-        h = fc2.forward(h);
-        for (std::size_t i = 0; i < h.size(); ++i) h[i] += x[i];
-        return h;
+        norm.forwardInto(x, buf.b);
+        fc1.forwardInto(buf.b, buf.c);
+        for (double& v : buf.c) v = applyActivation(v, act);
+        fc2.forwardInto(buf.c, buf.b);
+        for (std::size_t i = 0; i < x.size(); ++i) x[i] += buf.b[i];
     }
 };
 
@@ -620,54 +567,85 @@ LayerNorm1D extractLayerNorm(const JsonVal& sd, const std::string& prefix)
 struct SingleMemberNet
 {
     enum Kind { Boussinesq, LingMlp, ResidualResNet } kind = Boussinesq;
+    Activation act = Activation::SiLU;
     double cMu = 0.09;
+    double minLogVar = -13.0;
+    double maxLogVar = 0.0;
+    bool hasLogVarHead = false;
     std::array<double, 10> anchor{};
     std::vector<LinearLayer> mlpLayers;
     LinearLayer inputProj;
     std::vector<ResBlock> blocks;
     LayerNorm1D finalNorm;
     LinearLayer head;
+    LinearLayer logVarHead;
 
-    std::array<double, 10> predictCoeffs(const std::vector<double>& feats) const
+    std::pair<std::array<double, 10>, double> predictCoeffsAndLogVar(
+        const std::vector<double>& feats,
+        ScratchBuf& buf
+    ) const
     {
         std::array<double, 10> g{};
+        double logVar = 0.0;
         if (kind == Boussinesq)
         {
             g[0] = -cMu;
-            return g;
+            return {g, 0.0};
         }
         if (kind == LingMlp)
         {
-            std::vector<double> h = feats;
+            buf.a.assign(feats.begin(), feats.end());
             for (const auto& layer : mlpLayers)
             {
-                h = layer.forward(h);
-                for (double& v : h) v = v / (1.0 + std::exp(-v)); // SiLU
+                layer.forwardInto(buf.a, buf.b);
+                for (double& v : buf.b) v = applyActivation(v, act);
+                buf.a.swap(buf.b);
             }
-            const auto out = head.forward(h);
-            for (std::size_t i = 0; i < std::min<std::size_t>(10, out.size()); ++i)
+            head.forwardInto(buf.a, buf.out);
+            for (std::size_t i = 0; i < std::min<std::size_t>(10, buf.out.size()); ++i)
             {
-                g[i] = out[i];
+                g[i] = buf.out[i];
             }
-            return g;
+            return {g, 0.0};
         }
         // ResidualResNet (residual_tbnn / heteroscedastic_tbnn)
-        std::vector<double> h = inputProj.forward(feats);
-        for (const auto& blk : blocks) h = blk.forward(h);
-        h = finalNorm.forward(h);
-        const auto delta = head.forward(h);
+        inputProj.forwardInto(feats, buf.a);
+        for (const auto& blk : blocks) blk.forwardInPlace(buf.a, buf);
+        finalNorm.forwardInto(buf.a, buf.b);
+        head.forwardInto(buf.b, buf.out);
         for (std::size_t i = 0; i < 10; ++i)
         {
-            g[i] = anchor[i] + (i < delta.size() ? delta[i] : 0.0);
+            g[i] = anchor[i] + (i < buf.out.size() ? buf.out[i] : 0.0);
         }
-        return g;
+        if (hasLogVarHead)
+        {
+            logVarHead.forwardInto(buf.b, buf.out);
+            if (!buf.out.empty())
+            {
+                // Smooth bounded clamping matching PyTorch HeteroscedasticTBNN:
+                //   log_var = min_log_var + (max_log_var - min_log_var) * sigmoid(raw_lv)
+                const double sig = 1.0 / (1.0 + std::exp(-buf.out[0]));
+                logVar = minLogVar + (maxLogVar - minLogVar) * sig;
+            }
+        }
+        return {g, logVar};
     }
 };
 
-SingleMemberNet loadMember(const JsonVal& sd, const std::string& modelName, const std::string& pfx, double cMu)
+SingleMemberNet loadMember(
+    const JsonVal& sd,
+    const std::string& modelName,
+    const std::string& pfx,
+    double cMu,
+    const std::string& activationName,
+    double minLogVar,
+    double maxLogVar
+)
 {
     SingleMemberNet net;
     net.cMu = cMu;
+    net.minLogVar = minLogVar;
+    net.maxLogVar = maxLogVar;
     if (modelName == "boussinesq")
     {
         net.kind = SingleMemberNet::Boussinesq;
@@ -677,6 +655,8 @@ SingleMemberNet loadMember(const JsonVal& sd, const std::string& modelName, cons
     if (modelName == "ling_tbnn")
     {
         net.kind = SingleMemberNet::LingMlp;
+        // Faithful Ling et al. (2016) default is LeakyReLU(0.01) when activation is omitted
+        net.act = parseActivation(activationName, Activation::LeakyReLU);
         for (int idx = 0; idx < 32; idx += 2)
         {
             const std::string key = pfx + "backbone." + std::to_string(idx);
@@ -689,6 +669,7 @@ SingleMemberNet loadMember(const JsonVal& sd, const std::string& modelName, cons
 
     // residual_tbnn or heteroscedastic_tbnn
     net.kind = SingleMemberNet::ResidualResNet;
+    net.act = parseActivation(activationName, Activation::SiLU);
     if (const JsonVal* anc = sd.get(pfx + "boussinesq_anchor"))
     {
         const auto v = extractVec1D(*anc);
@@ -707,6 +688,7 @@ SingleMemberNet loadMember(const JsonVal& sd, const std::string& modelName, cons
         blk.norm = extractLayerNorm(sd, blkKey + ".norm");
         blk.fc1 = extractLinear(sd, blkKey + ".fc1");
         blk.fc2 = extractLinear(sd, blkKey + ".fc2");
+        blk.act = net.act;
         net.blocks.push_back(std::move(blk));
     }
     net.finalNorm = extractLayerNorm(sd, pfx + "final_norm");
@@ -717,6 +699,11 @@ SingleMemberNet loadMember(const JsonVal& sd, const std::string& modelName, cons
     else
     {
         net.head = extractLinear(sd, pfx + "head");
+    }
+    if (sd.get(pfx + "log_var_head.weight"))
+    {
+        net.logVarHead = extractLinear(sd, pfx + "log_var_head");
+        net.hasLogVarHead = true;
     }
     return net;
 }
@@ -734,11 +721,14 @@ struct TbnnEngine::Impl
     std::string invariantSet = "pope5";
     std::string scaling = "ling2016";
     std::string invariantNorm = "rational";
+    std::string activation = "";
     bool hasMaxNorm = false;
     double maxNorm = 0.0;
     bool standardize = true;
     bool expectOpenfoamGrad = true;
     double cMu = 0.09;
+    double minLogVar = -13.0;
+    double maxLogVar = 0.0;
     std::vector<double> featMean;
     std::vector<double> featStd;
     std::vector<SingleMemberNet> members;
@@ -869,44 +859,21 @@ Vec3 TbnnEngine::symmetricEigenvalues3x3(const Mat3& aIn) noexcept
 
 Mat3 TbnnEngine::projectRealizable(const Mat3& bIn, bool* wasProjected) noexcept
 {
-    const Mat3 bSym = deviatoric(symmPart(bIn));
-    Vec3 evals;
-    Mat3 evecs;
-    jacobiSym3x3(bSym, evals, evecs);
+    // Exact isotropic radial contraction matching cfd-torch-labs/src/physics/turbulence/realizability.py
+    // Preserves eigenvectors, symmetry, and zero trace whenever lambda_min < -1/3 or lambda_max > 2/3.
+    const Mat3 bDev = deviatoric(symmPart(bIn));
+    const Vec3 evals = symmetricEigenvalues3x3(bDev);
+    const double lamMax = evals[0];
+    const double lamMin = evals[2];
 
-    // Banerjee barycentric coordinates:
-    // c1 = l1 - l2, c2 = 2*(l2 - l3), c3 = 3*l3 + 1
-    const Vec3 c = {
-        evals[0] - evals[1],
-        2.0 * (evals[1] - evals[2]),
-        3.0 * evals[2] + 1.0
-    };
-    const bool alreadyValid =
-        (c[0] >= -1e-12 && c[1] >= -1e-12 && c[2] >= -1e-12 &&
-         std::abs((c[0] + c[1] + c[2]) - 1.0) < 1e-10);
-    if (wasProjected) *wasProjected = !alreadyValid;
-    if (alreadyValid) return bSym;
+    const double eps = 1e-9;
+    const double alphaLow = (lamMin < (-1.0 / 3.0)) ? ((1.0 / 3.0) / std::max(-lamMin, eps)) : 1.0;
+    const double alphaHigh = (lamMax > (2.0 / 3.0)) ? ((2.0 / 3.0) / std::max(lamMax, eps)) : 1.0;
+    const double alpha = std::clamp(std::min(alphaLow, alphaHigh), 0.0, 1.0);
 
-    const Vec3 cp = projectSimplex3(c);
-    const double l3 = (cp[2] - 1.0) / 3.0;
-    const double l2 = l3 + 0.5 * cp[1];
-    const double l1 = l2 + cp[0];
-    const Vec3 lp = {l1, l2, l3};
-
-    Mat3 out = zeroMat();
-    for (int i = 0; i < 3; ++i)
-    {
-        for (int j = 0; j < 3; ++j)
-        {
-            double acc = 0.0;
-            for (int k = 0; k < 3; ++k)
-            {
-                acc += evecs[3 * i + k] * lp[k] * evecs[3 * j + k];
-            }
-            out[3 * i + j] = acc;
-        }
-    }
-    return deviatoric(symmPart(out));
+    const bool projected = (alpha < 1.0);
+    if (wasProjected) *wasProjected = projected;
+    return projected ? scale(bDev, alpha) : bDev;
 }
 
 void TbnnEngine::load(const std::string& modelPath)
@@ -943,6 +910,7 @@ void TbnnEngine::load(const std::string& modelPath)
     if (const auto* v = root.get("invariant_set")) impl_->invariantSet = v->str;
     if (const auto* v = root.get("scaling")) impl_->scaling = v->str;
     if (const auto* v = root.get("invariant_norm")) impl_->invariantNorm = v->str;
+    if (const auto* v = root.get("activation")) impl_->activation = v->str;
     if (const auto* v = root.get("max_norm"); v && v->type == JsonVal::Number)
     {
         impl_->hasMaxNorm = true;
@@ -951,6 +919,8 @@ void TbnnEngine::load(const std::string& modelPath)
     if (const auto* v = root.get("standardize")) impl_->standardize = v->b;
     if (const auto* v = root.get("expect_openfoam_grad")) impl_->expectOpenfoamGrad = v->b;
     if (const auto* v = root.get("c_mu")) impl_->cMu = v->num;
+    if (const auto* v = root.get("min_log_var")) impl_->minLogVar = v->num;
+    if (const auto* v = root.get("max_log_var")) impl_->maxLogVar = v->num;
 
     if (const auto* stats = root.get("feature_stats"); stats && stats->type == JsonVal::Object)
     {
@@ -994,7 +964,9 @@ void TbnnEngine::load(const std::string& modelPath)
             const bool hasLing = (sd->get(pfx + "backbone.0.weight") != nullptr);
             if (!hasResidual && !hasLing) break;
             const std::string memberKind = hasResidual ? "residual_tbnn" : "ling_tbnn";
-            impl_->members.push_back(loadMember(*sd, memberKind, pfx, impl_->cMu));
+            impl_->members.push_back(
+                loadMember(*sd, memberKind, pfx, impl_->cMu, impl_->activation, impl_->minLogVar, impl_->maxLogVar)
+            );
         }
         if (impl_->members.empty())
         {
@@ -1003,7 +975,9 @@ void TbnnEngine::load(const std::string& modelPath)
     }
     else
     {
-        impl_->members.push_back(loadMember(*sd, impl_->modelName, "", impl_->cMu));
+        impl_->members.push_back(
+            loadMember(*sd, impl_->modelName, "", impl_->cMu, impl_->activation, impl_->minLogVar, impl_->maxLogVar)
+        );
     }
 
     impl_->isLoaded = true;
@@ -1132,126 +1106,183 @@ BatchStats TbnnEngine::predictBatch
     return stats;
 #endif
 
-    for (std::size_t i = 0; i < n; ++i)
+    std::size_t nProjected = 0;
+    double minEig = stats.minEig;
+    double maxEig = stats.maxEig;
+    double maxAbsTrace = stats.maxAbsTrace;
+
+#ifdef _OPENMP
+    #pragma omp parallel reduction(+:nProjected) reduction(min:minEig) reduction(max:maxEig, maxAbsTrace)
+#endif
     {
-        const Mat3 g = impl_->expectOpenfoamGrad ? transpose(gradU[i]) : gradU[i];
-        const Mat3 gt = transpose(g);
-        const Mat3 s = scale(add(g, gt), 0.5);
-        const Mat3 r = scale(sub(g, gt), 0.5);
-
-        const double ki = std::max(k[i], kEps);
-        const double ei = std::max(epsilon[i], kEps);
-
-        Mat3 sh, rh;
-        if (impl_->scaling == "wu2018")
-        {
-            const double invTau = ei / ki;
-            sh = scale(s, 1.0 / (frobNorm(s) + invTau));
-            rh = scale(r, 1.0 / (frobNorm(r) + invTau));
-        }
-        else
-        {
-            const double tau = ki / ei;
-            sh = scale(s, tau);
-            rh = scale(r, tau);
-            if (impl_->hasMaxNorm && impl_->maxNorm > 0.0)
-            {
-                const double ns = frobNorm(sh);
-                if (ns > impl_->maxNorm) sh = scale(sh, impl_->maxNorm / ns);
-                const double nr = frobNorm(rh);
-                if (nr > impl_->maxNorm) rh = scale(rh, impl_->maxNorm / nr);
-            }
-        }
-
-        const auto basis = popeBasis(sh, rh);
+        ScratchBuf buf;
         std::vector<double> feats;
-        if (impl_->invariantSet == "wu47")
+        feats.reserve(47);
+        const std::size_t nMembers = impl_->members.size();
+        const double invM = 1.0 / static_cast<double>(nMembers);
+        std::vector<Mat3> memberB(nMembers);
+
+#ifdef _OPENMP
+        #pragma omp for schedule(static)
+#endif
+        for (std::size_t i = 0; i < n; ++i)
         {
-            const Vec3 gp = gradP ? (*gradP)[i] : Vec3{0.0, 0.0, 0.0};
-            const Vec3 gk = gradK ? (*gradK)[i] : Vec3{0.0, 0.0, 0.0};
-            const double gpNorm = std::sqrt(gp[0]*gp[0] + gp[1]*gp[1] + gp[2]*gp[2]);
-            const double gkNorm = std::sqrt(gk[0]*gk[0] + gk[1]*gk[1] + gk[2]*gk[2]);
-            const double turbAccel = ei / std::sqrt(ki);
-            double pScaleTerm = turbAccel;
-            if (uMean)
+            const Mat3 g = impl_->expectOpenfoamGrad ? transpose(gradU[i]) : gradU[i];
+            const Mat3 gt = transpose(g);
+            // Explicit incompressible trace removal in S matching decompose_velocity_gradient(..., enforce_traceless_s=True)
+            const Mat3 s = deviatoric(scale(add(g, gt), 0.5));
+            const Mat3 r = scale(sub(g, gt), 0.5);
+
+            const double ki = std::max(k[i], kEps);
+            const double ei = std::max(epsilon[i], kEps);
+
+            Mat3 sh, rh;
+            if (impl_->scaling == "wu2018")
             {
-                const Vec3& u = (*uMean)[i];
-                const double c0 = g[0]*u[0] + g[1]*u[1] + g[2]*u[2];
-                const double c1 = g[3]*u[0] + g[4]*u[1] + g[5]*u[2];
-                const double c2 = g[6]*u[0] + g[7]*u[1] + g[8]*u[2];
-                pScaleTerm = std::max(std::sqrt(c0*c0 + c1*c1 + c2*c2), 1e-6 * turbAccel);
+                const double invTau = ei / ki;
+                sh = scale(s, 1.0 / std::max(frobNorm(s) + invTau, kEps));
+                rh = scale(r, 1.0 / std::max(frobNorm(r) + invTau, kEps));
             }
-            const double pScale = gpNorm + pScaleTerm + kEps;
-            const double kScale = gkNorm + turbAccel + kEps;
-            const Mat3 ap = antisymmFromVec({gp[0] / pScale, gp[1] / pScale, gp[2] / pScale});
-            const Mat3 ak = antisymmFromVec({gk[0] / kScale, gk[1] / kScale, gk[2] / kScale});
-            const auto inv47 = wu47Invariants(sh, rh, ap, ak);
-            feats.assign(inv47.begin(), inv47.end());
-        }
-        else
-        {
-            const auto inv5 = popeInvariants(sh, rh);
-            feats.assign(inv5.begin(), inv5.end());
-        }
-
-        // Invariant normalization
-        if (impl_->invariantNorm == "rational")
-        {
-            for (double& x : feats) x = x / (1.0 + std::abs(x));
-        }
-        else if (impl_->invariantNorm == "signed_log")
-        {
-            for (double& x : feats) x = (x >= 0.0 ? 1.0 : -1.0) * std::log1p(std::abs(x));
-        }
-
-        // Standardization
-        if (impl_->standardize && impl_->featMean.size() == feats.size()
-            && impl_->featStd.size() == feats.size())
-        {
-            for (std::size_t j = 0; j < feats.size(); ++j)
+            else
             {
-                feats[j] = (feats[j] - impl_->featMean[j]) / std::max(impl_->featStd[j], 1e-8);
+                const double tau = ki / ei;
+                sh = scale(s, tau);
+                rh = scale(r, tau);
+                if (impl_->hasMaxNorm && impl_->maxNorm > 0.0)
+                {
+                    const double ns = frobNorm(sh);
+                    if (ns > impl_->maxNorm) sh = scale(sh, impl_->maxNorm / ns);
+                    const double nr = frobNorm(rh);
+                    if (nr > impl_->maxNorm) rh = scale(rh, impl_->maxNorm / nr);
+                }
             }
-        }
 
-        // Ensemble mean over members
-        std::array<double, 10> gCoeff{};
-        for (const auto& member : impl_->members)
-        {
-            const auto gm = member.predictCoeffs(feats);
-            for (int t = 0; t < 10; ++t) gCoeff[t] += gm[t];
-        }
-        const double invM = 1.0 / static_cast<double>(impl_->members.size());
-        for (int t = 0; t < 10; ++t) gCoeff[t] *= invM;
+            const auto basis = popeBasis(sh, rh);
+            if (impl_->invariantSet == "wu47")
+            {
+                const Vec3 gp = gradP ? (*gradP)[i] : Vec3{0.0, 0.0, 0.0};
+                const Vec3 gk = gradK ? (*gradK)[i] : Vec3{0.0, 0.0, 0.0};
+                const double gpNorm = std::sqrt(gp[0]*gp[0] + gp[1]*gp[1] + gp[2]*gp[2]);
+                const double gkNorm = std::sqrt(gk[0]*gk[0] + gk[1]*gk[1] + gk[2]*gk[2]);
+                const double turbAccel = ei / std::sqrt(ki);
+                double pScaleTerm = turbAccel;
+                if (uMean)
+                {
+                    const Vec3& u = (*uMean)[i];
+                    const double c0 = g[0]*u[0] + g[1]*u[1] + g[2]*u[2];
+                    const double c1 = g[3]*u[0] + g[4]*u[1] + g[5]*u[2];
+                    const double c2 = g[6]*u[0] + g[7]*u[1] + g[8]*u[2];
+                    pScaleTerm = std::max(std::sqrt(c0*c0 + c1*c1 + c2*c2), 1e-6 * turbAccel);
+                }
+                const double pScale = std::max(gpNorm + pScaleTerm, kEps);
+                const double kScale = std::max(gkNorm + turbAccel, kEps);
+                const Mat3 ap = antisymmFromVec({gp[0] / pScale, gp[1] / pScale, gp[2] / pScale});
+                const Mat3 ak = antisymmFromVec({gk[0] / kScale, gk[1] / kScale, gk[2] / kScale});
+                const auto inv47 = wu47Invariants(sh, rh, ap, ak);
+                feats.assign(inv47.begin(), inv47.end());
+            }
+            else
+            {
+                const auto inv5 = popeInvariants(sh, rh);
+                feats.assign(inv5.begin(), inv5.end());
+            }
 
-        Mat3 bLin = scale(basis[0], gCoeff[0]);
-        Mat3 bTot = bLin;
-        for (int t = 1; t < 10; ++t)
-        {
-            bTot = add(bTot, scale(basis[t], gCoeff[t]));
-        }
+            // Invariant normalization
+            if (impl_->invariantNorm == "rational")
+            {
+                for (double& x : feats) x = x / (1.0 + std::abs(x));
+            }
+            else if (impl_->invariantNorm == "signed_log")
+            {
+                for (double& x : feats) x = (x > 0.0 ? 1.0 : (x < 0.0 ? -1.0 : 0.0)) * std::log1p(std::abs(x));
+            }
 
-        if (enforceRealizability)
-        {
-            bool proj = false;
-            bTot = projectRealizable(bTot, &proj);
-            if (proj) ++stats.nProjected;
-        }
-        else
-        {
-            bTot = deviatoric(symmPart(bTot));
-        }
+            // Standardization with PHYSICS_RULES.md degenerate std sanitization (std <= 1e-6 -> 1.0)
+            if (impl_->standardize && impl_->featMean.size() == feats.size()
+                && impl_->featStd.size() == feats.size())
+            {
+                for (std::size_t j = 0; j < feats.size(); ++j)
+                {
+                    const double sd = (impl_->featStd[j] <= 1e-6) ? 1.0 : impl_->featStd[j];
+                    feats[j] = (feats[j] - impl_->featMean[j]) / sd;
+                }
+            }
 
-        const Mat3 bNonlin = sub(bTot, bLin);
-        const double nutVal = computeEffectiveNuT(gCoeff[0], gradU[i], ki, ei, 0.0, 1e6);
-        out[i] = {bTot, bLin, bNonlin, gCoeff[0], nutVal, 0.0, 0.0};
+            // Per-member inference, realizability projection, and Bessel-corrected UQ decomposition
+            Mat3 bTot = zeroMat();
+            double g1Mean = 0.0;
+            double aleaVarAcc = 0.0;
+            bool anyAlea = false;
+            bool cellProjected = false;
 
-        const Vec3 e = symmetricEigenvalues3x3(bTot);
-        stats.minEig = std::min(stats.minEig, e[2]);
-        stats.maxEig = std::max(stats.maxEig, e[0]);
-        stats.maxAbsTrace = std::max(stats.maxAbsTrace, std::abs(trace(bTot)));
+            for (std::size_t m = 0; m < nMembers; ++m)
+            {
+                const auto [gm, lv] = impl_->members[m].predictCoeffsAndLogVar(feats, buf);
+                g1Mean += gm[0];
+                Mat3 bm = zeroMat();
+                for (int t = 0; t < 10; ++t)
+                {
+                    bm = add(bm, scale(basis[t], gm[t]));
+                }
+                if (enforceRealizability)
+                {
+                    bool proj = false;
+                    bm = projectRealizable(bm, &proj);
+                    if (proj) cellProjected = true;
+                }
+                else
+                {
+                    bm = deviatoric(symmPart(bm));
+                }
+                memberB[m] = bm;
+                bTot = add(bTot, bm);
+                if (impl_->members[m].hasLogVarHead)
+                {
+                    aleaVarAcc += std::exp(lv);
+                    anyAlea = true;
+                }
+            }
+            bTot = scale(bTot, invM);
+            g1Mean *= invM;
+            if (cellProjected) ++nProjected;
+
+            double sigmaEpi = 0.0;
+            if (nMembers >= 2)
+            {
+                double epiVarSum = 0.0;
+                for (std::size_t m = 0; m < nMembers; ++m)
+                {
+                    for (int c = 0; c < 9; ++c)
+                    {
+                        const double d = memberB[m][c] - bTot[c];
+                        epiVarSum += d * d;
+                    }
+                }
+                const double epiVarMean = epiVarSum / (9.0 * static_cast<double>(nMembers - 1));
+                sigmaEpi = std::sqrt(std::max(epiVarMean, 1e-16));
+            }
+            const double sigmaAlea = anyAlea
+                ? std::sqrt(std::max(aleaVarAcc * invM, 1e-16))
+                : 0.0;
+
+            // Stress-conserving implicit/explicit split: when g1 >= 0 (anti-diffusive),
+            // move g1*T^(1) into explicit bNonlin so bLin + bNonlin == bTot identically.
+            const Mat3 bLin = (g1Mean < 0.0) ? scale(basis[0], g1Mean) : zeroMat();
+            const Mat3 bNonlin = sub(bTot, bLin);
+            const double nutVal = computeEffectiveNuT(g1Mean, gradU[i], ki, ei, 0.0, 1e6);
+            out[i] = {bTot, bLin, bNonlin, g1Mean, nutVal, sigmaEpi, sigmaAlea};
+
+            const Vec3 e = symmetricEigenvalues3x3(bTot);
+            minEig = std::min(minEig, e[2]);
+            maxEig = std::max(maxEig, e[0]);
+            maxAbsTrace = std::max(maxAbsTrace, std::abs(trace(bTot)));
+        }
     }
 
+    stats.nProjected = nProjected;
+    stats.minEig = minEig;
+    stats.maxEig = maxEig;
+    stats.maxAbsTrace = maxAbsTrace;
     return stats;
 }
 
