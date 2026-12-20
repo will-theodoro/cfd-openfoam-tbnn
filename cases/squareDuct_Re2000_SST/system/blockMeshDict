@@ -1,0 +1,89 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  cfd-openfoam-tbnn: Fully-developed 3D periodic square duct (Re_b = 2000)
+  Matches Pinelli et al. (2010) / McConkey et al. (2021) duct_Re2000 grid:
+    y, z in [-0.5, 0.5] (h = 0.5, D = 1.0), 96 x 96 wall-resolved (y+ < 1)
+    Streamwise cyclic periodicity (nx = 1) driven by meanVelocityForce.
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      blockMeshDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+scale   1;
+
+vertices
+(
+    (0.0 -0.5 -0.5)   // 0
+    (0.1 -0.5 -0.5)   // 1
+    (0.1  0.5 -0.5)   // 2
+    (0.0  0.5 -0.5)   // 3
+    (0.0 -0.5  0.5)   // 4
+    (0.1 -0.5  0.5)   // 5
+    (0.1  0.5  0.5)   // 6
+    (0.0  0.5  0.5)   // 7
+);
+
+blocks
+(
+    hex (0 1 2 3 4 5 6 7) (1 96 96)
+    simpleGrading
+    (
+        1
+        (
+            (0.5 0.5 8.147)
+            (0.5 0.5 0.12274456855)
+        )
+        (
+            (0.5 0.5 8.147)
+            (0.5 0.5 0.12274456855)
+        )
+    )
+);
+
+edges
+(
+);
+
+boundary
+(
+    inlet
+    {
+        type            cyclic;
+        neighbourPatch  outlet;
+        faces
+        (
+            (0 4 7 3)
+        );
+    }
+    outlet
+    {
+        type            cyclic;
+        neighbourPatch  inlet;
+        faces
+        (
+            (1 2 6 5)
+        );
+    }
+    walls
+    {
+        type wall;
+        faces
+        (
+            (0 1 5 4)
+            (3 7 6 2)
+            (0 3 2 1)
+            (4 5 6 7)
+        );
+    }
+);
+
+mergePatchPairs
+(
+);
+
+// ************************************************************************* //

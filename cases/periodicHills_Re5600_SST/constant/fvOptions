@@ -1,0 +1,17 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      fvOptions;
+}
+momentumSource
+{
+    type            meanVelocityForce;
+    active          yes;
+    selectionMode   all;
+    fields          (U);
+    // Volumetric bulk velocity corresponding to U_b_crest = 0.028 m/s (Re_H = 5600)
+    Ubar            (0.020187 0 0);
+}

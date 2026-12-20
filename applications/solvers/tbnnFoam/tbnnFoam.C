@@ -10,13 +10,9 @@
     - nutTBNN (volScalarField):     effective eddy viscosity clamp(-g1)*k^2/eps
 \*---------------------------------------------------------------------------*/
 
-#include "argList.H"
-#include "Time.H"
-#include "fvMesh.H"
-#include "volFields.H"
-#include "fvcGrad.H"
-#include "IOdictionary.H"
+#include "fvCFD.H"
 #include "timeSelector.H"
+#include "tbnnCompat.H"
 #include "tbnnEngine.H"
 
 #include <algorithm>
@@ -70,7 +66,7 @@ int main(int argc, char *argv[])
     forAll(timeDirs, timeI)
     {
         runTime.setTime(timeDirs[timeI], timeI);
-        Info<< nl << "Time = " << runTime.name() << endl;
+        Info<< nl << "Time = " << TBNN_TIME_NAME(runTime) << endl;
         mesh.readUpdate();
 
         volVectorField U
@@ -78,7 +74,7 @@ int main(int argc, char *argv[])
             IOobject
             (
                 "U",
-                runTime.name(),
+                TBNN_TIME_NAME(runTime),
                 mesh,
                 IOobject::MUST_READ,
                 IOobject::NO_WRITE
@@ -91,7 +87,7 @@ int main(int argc, char *argv[])
             IOobject
             (
                 "k",
-                runTime.name(),
+                TBNN_TIME_NAME(runTime),
                 mesh,
                 IOobject::MUST_READ,
                 IOobject::NO_WRITE
@@ -102,14 +98,14 @@ int main(int argc, char *argv[])
         IOobject epsIO
         (
             "epsilon",
-            runTime.name(),
+            TBNN_TIME_NAME(runTime),
             mesh,
             IOobject::MUST_READ,
             IOobject::NO_WRITE
         );
 
         autoPtr<volScalarField> epsPtr;
-        if (epsIO.headerOk())
+        if (TBNN_HEADER_OK(epsIO, volScalarField))
         {
             epsPtr.reset(new volScalarField(epsIO, mesh));
         }
@@ -120,7 +116,7 @@ int main(int argc, char *argv[])
                 IOobject
                 (
                     "omega",
-                    runTime.name(),
+                    TBNN_TIME_NAME(runTime),
                     mesh,
                     IOobject::MUST_READ,
                     IOobject::NO_WRITE
@@ -131,7 +127,7 @@ int main(int argc, char *argv[])
             (
                 new volScalarField
                 (
-                    IOobject("epsilon", runTime.name(), mesh, IOobject::NO_READ, IOobject::NO_WRITE),
+                    IOobject("epsilon", TBNN_TIME_NAME(runTime), mesh, IOobject::NO_READ, IOobject::NO_WRITE),
                     engine.cMu()*k*omega
                 )
             );
@@ -174,12 +170,12 @@ int main(int argc, char *argv[])
             IOobject pIO
             (
                 "p",
-                runTime.name(),
+                TBNN_TIME_NAME(runTime),
                 mesh,
                 IOobject::MUST_READ,
                 IOobject::NO_WRITE
             );
-            if (pIO.headerOk())
+            if (TBNN_HEADER_OK(pIO, volScalarField))
             {
                 volScalarField p(pIO, mesh);
                 const volVectorField gradP(fvc::grad(p));
@@ -213,30 +209,44 @@ int main(int argc, char *argv[])
 
         volSymmTensorField bTBNN
         (
-            IOobject("bTBNN", runTime.name(), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
+            IOobject("bTBNN", TBNN_TIME_NAME(runTime), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
             mesh,
             dimensionedSymmTensor("bTBNN", dimless, Zero)
         );
 
         volSymmTensorField RTBNN
         (
-            IOobject("RTBNN", runTime.name(), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
+            IOobject("RTBNN", TBNN_TIME_NAME(runTime), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
             mesh,
             dimensionedSymmTensor("RTBNN", sqr(dimVelocity), Zero)
         );
 
         volScalarField nutTBNN
         (
-            IOobject("nutTBNN", runTime.name(), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
+            IOobject("nutTBNN", TBNN_TIME_NAME(runTime), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
             mesh,
             dimensionedScalar("nutTBNN", sqr(dimLength)/dimTime, 0.0)
         );
 
         volScalarField sigmaTBNN
         (
-            IOobject("sigmaTBNN", runTime.name(), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
+            IOobject("sigmaTBNN", TBNN_TIME_NAME(runTime), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
             mesh,
             dimensionedScalar("sigmaTBNN", dimless, 0.0)
+        );
+
+        volScalarField sigmaEpiTBNN
+        (
+            IOobject("sigmaEpiTBNN", TBNN_TIME_NAME(runTime), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
+            mesh,
+            dimensionedScalar("sigmaEpiTBNN", dimless, 0.0)
+        );
+
+        volScalarField sigmaAleaTBNN
+        (
+            IOobject("sigmaAleaTBNN", TBNN_TIME_NAME(runTime), mesh, IOobject::NO_READ, IOobject::AUTO_WRITE),
+            mesh,
+            dimensionedScalar("sigmaAleaTBNN", dimless, 0.0)
         );
 
         for (label i = 0; i < nCells; ++i)
@@ -276,6 +286,8 @@ int main(int argc, char *argv[])
                 double(cMuMin),
                 double(cMuMax)
             );
+            sigmaEpiTBNN[i] = pred.sigmaEpi;
+            sigmaAleaTBNN[i] = pred.sigmaAlea;
             sigmaTBNN[i] = std::hypot(pred.sigmaEpi, pred.sigmaAlea);
         }
 
@@ -283,11 +295,15 @@ int main(int argc, char *argv[])
         RTBNN.correctBoundaryConditions();
         nutTBNN.correctBoundaryConditions();
         sigmaTBNN.correctBoundaryConditions();
+        sigmaEpiTBNN.correctBoundaryConditions();
+        sigmaAleaTBNN.correctBoundaryConditions();
 
         bTBNN.write();
         RTBNN.write();
         nutTBNN.write();
         sigmaTBNN.write();
+        sigmaEpiTBNN.write();
+        sigmaAleaTBNN.write();
 
         Info<< "tbnnFoam: cells=" << stats.nCells
             << " projected=" << stats.nProjected
